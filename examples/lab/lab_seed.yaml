@@ -1,0 +1,10 @@
+profiles:
+  - id: lab-xml-import
+    description: Local demo lab raw XML SSRF surface (POST /xml/import)
+    match:
+      title_regex: "MorphOOB Local Lab"
+    requests:
+      - method: POST
+        path: /xml/import
+        content_type: application/xml
+        body: "<request><uri>{url}</uri></request>"

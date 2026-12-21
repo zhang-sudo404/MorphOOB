@@ -1,0 +1,40 @@
+# Build & local caches
+.cache/
+.tools/
+.tmp/
+bin/
+*.exe
+*.out
+*.log
+*.pid
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+dist/
+build/
+*.egg-info/
+
+# Local run outputs, captures, credentials & secrets
+.env
+.env.*
+!.env.example
+.private/
+out/
+*.har
+*storage_state*.json
+auth.json
+*.cookie
+*.sqlite
+*.db
+*.pem
+*.key
+id_ed25519*
+id_rsa*
+reports/*.html
+reports/*.sarif
+reports/*.json
+!reports/.gitkeep
+
+# Explicitly keep bundled nuclei SSRF metadata index (no YAML payloads stored)
+!python/src/morphoob/data/nuclei_ssrf_index.json.gz

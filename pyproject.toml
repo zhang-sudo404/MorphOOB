@@ -1,0 +1,54 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "morphoob"
+version = "0.1.0"
+description = "Self-hosted, evidence-first SSRF audit toolkit: Go dynamic OOB engine + Python adaptive agents"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+keywords = ["ssrf", "oob", "oast", "security", "audit", "appsec"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Intended Audience :: Information Technology",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Security",
+]
+dependencies = [
+  "pydantic>=2.6",
+  "httpx>=0.27",
+  "PyYAML>=6.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/zhang-sudo404/MorphOOB"
+Repository = "https://github.com/zhang-sudo404/MorphOOB"
+Issues = "https://github.com/zhang-sudo404/MorphOOB/issues"
+Changelog = "https://github.com/zhang-sudo404/MorphOOB/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+llm = ["openai>=1.0"]
+mcp = ["mcp>=1.0"]
+browser = ["playwright>=1.40"]
+all = ["openai>=1.0", "mcp>=1.0", "playwright>=1.40"]
+dev = ["pytest>=8.0"]
+
+[project.scripts]
+morphoob = "morphoob.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["python/src"]
+
+[tool.setuptools.package-data]
+morphoob = ["playbooks/*.yaml", "data/*.json.gz"]
+
+[tool.pytest.ini_options]
+testpaths = ["python/tests"]

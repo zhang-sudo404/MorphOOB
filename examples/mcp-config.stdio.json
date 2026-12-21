@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "morphoob": {
+      "command": "python",
+      "args": ["-m", "morphoob", "mcp"],
+      "env": {
+        "PYTHONPATH": "/path/to/MorphOOB/python/src",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "MORPHOOB_ENGINE_BIN": "/path/to/MorphOOB/go-core/bin/morphoobd",
+        "MORPHOOB_LLM_BASE_URL": "https://api.deepseek.com/v1",
+        "MORPHOOB_LLM_MODEL": "deepseek-chat",
+        "MORPHOOB_LLM_API_KEY": ""
+      }
+    }
+  }
+}

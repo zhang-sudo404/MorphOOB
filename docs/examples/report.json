@@ -1,0 +1,1249 @@
+{
+  "tool": "MorphOOB",
+  "version": "0.1.0",
+  "scanned_at": "2026-12-20T10:57:16.897778+00:00",
+  "base_url": "http://127.0.0.1:8000",
+  "spec_source": "examples/lab/lab-openapi.yaml",
+  "business_hint": "",
+  "llm_enabled": false,
+  "llm_model": "",
+  "adaptive_agent_enabled": false,
+  "total_plans": 7,
+  "counts": {
+    "redirect_following": 4,
+    "full_read": 2,
+    "no_callback": 1
+  },
+  "findings": [
+    {
+      "plan": {
+        "id": "P001",
+        "title": "[seed] lab-xml-import POST /xml/import",
+        "endpoint_id": "SEED:lab-xml-import:POST /xml/import",
+        "reason": "协议/产品种子命中：Local demo lab raw XML SSRF surface (POST /xml/import)",
+        "confidence": 0.88,
+        "source": "seed",
+        "steps": [
+          {
+            "name": "seed",
+            "method": "POST",
+            "path": "/xml/import",
+            "path_params": {},
+            "query": {},
+            "headers": {
+              "Content-Type": "application/xml"
+            },
+            "content_type": "application/xml",
+            "body": "<request><uri>{url}</uri></request>"
+          }
+        ],
+        "inject": {
+          "step_index": 0,
+          "location": "raw",
+          "path": "",
+          "carrier": "direct_url",
+          "template": "{url}"
+        },
+        "profile": {
+          "kind": "text",
+          "status_code": null,
+          "content_type": null,
+          "canary_token": null,
+          "extra_headers": {},
+          "custom_body": null,
+          "redirect_target": null
+        },
+        "url_suffix": "",
+        "business_hint": ""
+      },
+      "probe_id": "p21f0d16d60",
+      "injected_url": "http://127.0.0.1:31822/c/p21f0d16d60",
+      "canary_token": "MOB_5CF6EF4C",
+      "classification": "redirect_following",
+      "classification_label": "Redirect-Following（未拦截 302 重定向）",
+      "severity": "medium",
+      "confidence": 0.9,
+      "reason": "目标服务端跟随了 OOB 服务器 /r/<id> 的 302，跳转到同服务器的 /h2/<id>，触发 hop=2 回调；未拦截重定向。",
+      "evidence_snippet": "",
+      "accepted_events": [
+        {
+          "event_id": "ev_000001_49a1e7",
+          "probe_id": "p21f0d16d60",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/c/p21f0d16d60",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 1,
+          "served_kind": "text",
+          "received_at_ms": 1797764235834,
+          "latency_ms": 4,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        },
+        {
+          "event_id": "ev_000005_71549a",
+          "probe_id": "p21f0d16d60",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/r/p21f0d16d60",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 1,
+          "served_kind": "redirect",
+          "received_at_ms": 1797764235839,
+          "latency_ms": 4,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        },
+        {
+          "event_id": "ev_000008_03a6f2",
+          "probe_id": "p21f0d16d60",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/h2/p21f0d16d60",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 2,
+          "served_kind": "text",
+          "received_at_ms": 1797764235851,
+          "latency_ms": 16,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        }
+      ],
+      "filtered_events": [],
+      "attempts": [
+        {
+          "phase": "initial",
+          "round": 0,
+          "step_index": 0,
+          "step_name": "seed",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/xml/import",
+          "request_headers": {
+            "Content-Type": "application/xml"
+          },
+          "request_body": "<request><uri>http://127.0.0.1:31822/c/p21f0d16d60</uri></request>",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "19",
+            "Content-Type": "application/xml",
+            "Date": "Sun, 20 Dec 2026 10:57:15 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "<result>ok</result>",
+          "elapsed_ms": 3,
+          "error": null,
+          "dispatched_at_ms": 1797764235830,
+          "profile_kind": "text",
+          "url_suffix": "",
+          "redirect_mode": false,
+          "repair_reason": null
+        },
+        {
+          "phase": "redirect_check",
+          "round": 1,
+          "step_index": 0,
+          "step_name": "seed",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/xml/import",
+          "request_headers": {
+            "Content-Type": "application/xml"
+          },
+          "request_body": "<request><uri>http://127.0.0.1:31822/r/p21f0d16d60</uri></request>",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "19",
+            "Content-Type": "application/xml",
+            "Date": "Sun, 20 Dec 2026 10:57:15 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "<result>ok</result>",
+          "elapsed_ms": 16,
+          "error": null,
+          "dispatched_at_ms": 1797764235835,
+          "profile_kind": "text",
+          "url_suffix": "",
+          "redirect_mode": true,
+          "repair_reason": "safe /r/<id> -> /h2/<id> redirect check"
+        }
+      ],
+      "repair_rounds": 0,
+      "investigation_mode": "deterministic",
+      "agent_trace": [],
+      "triage_source": "rules",
+      "llm_note": "",
+      "recommended_stack": "python",
+      "remediation_code": "import ipaddress\nimport socket\nfrom urllib.parse import urlsplit\n\nimport requests\n\nALLOWED_HOSTS = {\"cdn.example.com\"}\nMAX_BYTES = 5 * 1024 * 1024\n\n\ndef assert_public_host(host: str, port: int) -> None:\n    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)\n    if not infos:\n        raise ValueError(\"unresolved host\")\n    for info in infos:\n        ip = ipaddress.ip_address(info[4][0])\n        if ip.version == 6 and ip.ipv4_mapped:\n            ip = ip.ipv4_mapped\n        if not ip.is_global:\n            raise ValueError(f\"blocked address: {ip}\")\n\n\ndef safe_fetch(url: str) -> bytes:\n    u = urlsplit(url)\n    if u.scheme not in {\"http\", \"https\"} or u.hostname not in ALLOWED_HOSTS:\n        raise ValueError(\"host not allowed\")\n    assert_public_host(u.hostname, u.port or (443 if u.scheme == \"https\" else 80))\n    with requests.get(url, timeout=(3, 5), stream=True, allow_redirects=False) as r:\n        if not (200 <= r.status_code < 300):\n            raise ValueError(f\"unexpected response: {r.status_code}\")\n        data = b\"\"\n        for chunk in r.iter_content(64 * 1024):\n            data += chunk\n            if len(data) > MAX_BYTES:\n                raise ValueError(\"response too large\")\n        return data\n\n\n# For high-assurance code, also pin the validated IP in a custom HTTPAdapter so\n# the connection cannot be re-resolved to a different address (DNS rebinding).\n"
+    },
+    {
+      "plan": {
+        "id": "P002",
+        "title": "GET /avatar · X-Avatar-Url · direct_url",
+        "endpoint_id": "GET /avatar",
+        "reason": "字段 X-Avatar-Url 位于自定义请求头，命中 URL 语义（avatar、url）；结合图片业务语义，初始金丝雀响应为 PNG 并追加 .png 后缀。",
+        "confidence": 0.85,
+        "source": "heuristic",
+        "steps": [
+          {
+            "name": "main",
+            "method": "GET",
+            "path": "/avatar",
+            "path_params": {},
+            "query": {},
+            "headers": {},
+            "content_type": null,
+            "body": null
+          }
+        ],
+        "inject": {
+          "step_index": 0,
+          "location": "header",
+          "path": "X-Avatar-Url",
+          "carrier": "direct_url",
+          "template": "{url}"
+        },
+        "profile": {
+          "kind": "png",
+          "status_code": null,
+          "content_type": null,
+          "canary_token": null,
+          "extra_headers": {},
+          "custom_body": null,
+          "redirect_target": null
+        },
+        "url_suffix": ".png",
+        "business_hint": ""
+      },
+      "probe_id": "p67e2c0a0b4",
+      "injected_url": "http://127.0.0.1:31822/c/p67e2c0a0b4.png",
+      "canary_token": "MOB_8C10B068",
+      "classification": "redirect_following",
+      "classification_label": "Redirect-Following（未拦截 302 重定向）",
+      "severity": "medium",
+      "confidence": 0.9,
+      "reason": "目标服务端跟随了 OOB 服务器 /r/<id> 的 302，跳转到同服务器的 /h2/<id>，触发 hop=2 回调；未拦截重定向。",
+      "evidence_snippet": "",
+      "accepted_events": [
+        {
+          "event_id": "ev_000002_ea8f34",
+          "probe_id": "p67e2c0a0b4",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/c/p67e2c0a0b4.png",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 1,
+          "served_kind": "png",
+          "received_at_ms": 1797764235836,
+          "latency_ms": 2,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        },
+        {
+          "event_id": "ev_000006_94431c",
+          "probe_id": "p67e2c0a0b4",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/r/p67e2c0a0b4.png",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 1,
+          "served_kind": "redirect",
+          "received_at_ms": 1797764235840,
+          "latency_ms": 3,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        },
+        {
+          "event_id": "ev_000009_54d060",
+          "probe_id": "p67e2c0a0b4",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/h2/p67e2c0a0b4.png",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 2,
+          "served_kind": "png",
+          "received_at_ms": 1797764235852,
+          "latency_ms": 15,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        }
+      ],
+      "filtered_events": [],
+      "attempts": [
+        {
+          "phase": "initial",
+          "round": 0,
+          "step_index": 0,
+          "step_name": "main",
+          "method": "GET",
+          "url": "http://127.0.0.1:8000/avatar",
+          "request_headers": {
+            "X-Avatar-Url": "http://127.0.0.1:31822/c/p67e2c0a0b4.png"
+          },
+          "request_body": null,
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "15",
+            "Content-Type": "application/json",
+            "Date": "Sun, 20 Dec 2026 10:57:15 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "{\"status\":\"ok\"}",
+          "elapsed_ms": 2,
+          "error": null,
+          "dispatched_at_ms": 1797764235834,
+          "profile_kind": "png",
+          "url_suffix": ".png",
+          "redirect_mode": false,
+          "repair_reason": null
+        },
+        {
+          "phase": "redirect_check",
+          "round": 1,
+          "step_index": 0,
+          "step_name": "main",
+          "method": "GET",
+          "url": "http://127.0.0.1:8000/avatar",
+          "request_headers": {
+            "X-Avatar-Url": "http://127.0.0.1:31822/r/p67e2c0a0b4.png"
+          },
+          "request_body": null,
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "15",
+            "Content-Type": "application/json",
+            "Date": "Sun, 20 Dec 2026 10:57:15 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "{\"status\":\"ok\"}",
+          "elapsed_ms": 15,
+          "error": null,
+          "dispatched_at_ms": 1797764235837,
+          "profile_kind": "png",
+          "url_suffix": ".png",
+          "redirect_mode": true,
+          "repair_reason": "safe /r/<id> -> /h2/<id> redirect check"
+        }
+      ],
+      "repair_rounds": 0,
+      "investigation_mode": "deterministic",
+      "agent_trace": [],
+      "triage_source": "rules",
+      "llm_note": "",
+      "recommended_stack": "python",
+      "remediation_code": "import ipaddress\nimport socket\nfrom urllib.parse import urlsplit\n\nimport requests\n\nALLOWED_HOSTS = {\"cdn.example.com\"}\nMAX_BYTES = 5 * 1024 * 1024\n\n\ndef assert_public_host(host: str, port: int) -> None:\n    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)\n    if not infos:\n        raise ValueError(\"unresolved host\")\n    for info in infos:\n        ip = ipaddress.ip_address(info[4][0])\n        if ip.version == 6 and ip.ipv4_mapped:\n            ip = ip.ipv4_mapped\n        if not ip.is_global:\n            raise ValueError(f\"blocked address: {ip}\")\n\n\ndef safe_fetch(url: str) -> bytes:\n    u = urlsplit(url)\n    if u.scheme not in {\"http\", \"https\"} or u.hostname not in ALLOWED_HOSTS:\n        raise ValueError(\"host not allowed\")\n    assert_public_host(u.hostname, u.port or (443 if u.scheme == \"https\" else 80))\n    with requests.get(url, timeout=(3, 5), stream=True, allow_redirects=False) as r:\n        if not (200 <= r.status_code < 300):\n            raise ValueError(f\"unexpected response: {r.status_code}\")\n        data = b\"\"\n        for chunk in r.iter_content(64 * 1024):\n            data += chunk\n            if len(data) > MAX_BYTES:\n                raise ValueError(\"response too large\")\n        return data\n\n\n# For high-assurance code, also pin the validated IP in a custom HTTPAdapter so\n# the connection cannot be re-resolved to a different address (DNS rebinding).\n"
+    },
+    {
+      "plan": {
+        "id": "P003",
+        "title": "POST /preview · image_url · direct_url",
+        "endpoint_id": "POST /preview",
+        "reason": "字段 image_url 位于JSON 请求体，命中 URL 语义（image、url）；结合图片业务语义，初始金丝雀响应为 PNG 并追加 .png 后缀。",
+        "confidence": 0.85,
+        "source": "heuristic",
+        "steps": [
+          {
+            "name": "main",
+            "method": "POST",
+            "path": "/preview",
+            "path_params": {},
+            "query": {},
+            "headers": {},
+            "content_type": "application/json",
+            "body": {
+              "image_url": "https://example.com/"
+            }
+          }
+        ],
+        "inject": {
+          "step_index": 0,
+          "location": "json",
+          "path": "image_url",
+          "carrier": "direct_url",
+          "template": "{url}"
+        },
+        "profile": {
+          "kind": "png",
+          "status_code": null,
+          "content_type": null,
+          "canary_token": null,
+          "extra_headers": {},
+          "custom_body": null,
+          "redirect_target": null
+        },
+        "url_suffix": ".png",
+        "business_hint": ""
+      },
+      "probe_id": "p7518a2e201",
+      "injected_url": "http://127.0.0.1:31822/c/p7518a2e201.png",
+      "canary_token": "MOB_F9F30E3D",
+      "classification": "redirect_following",
+      "classification_label": "Redirect-Following（未拦截 302 重定向）",
+      "severity": "medium",
+      "confidence": 0.9,
+      "reason": "目标服务端跟随了 OOB 服务器 /r/<id> 的 302，跳转到同服务器的 /h2/<id>，触发 hop=2 回调；未拦截重定向。",
+      "evidence_snippet": "",
+      "accepted_events": [
+        {
+          "event_id": "ev_000003_c1e2fd",
+          "probe_id": "p7518a2e201",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/c/p7518a2e201.png",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 1,
+          "served_kind": "png",
+          "received_at_ms": 1797764235837,
+          "latency_ms": 3,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        },
+        {
+          "event_id": "ev_000007_af85a0",
+          "probe_id": "p7518a2e201",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/r/p7518a2e201.png",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 1,
+          "served_kind": "redirect",
+          "received_at_ms": 1797764235851,
+          "latency_ms": 12,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        },
+        {
+          "event_id": "ev_000010_e7867c",
+          "probe_id": "p7518a2e201",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/h2/p7518a2e201.png",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 2,
+          "served_kind": "png",
+          "received_at_ms": 1797764235863,
+          "latency_ms": 24,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        }
+      ],
+      "filtered_events": [],
+      "attempts": [
+        {
+          "phase": "initial",
+          "round": 0,
+          "step_index": 0,
+          "step_name": "main",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/preview",
+          "request_headers": {
+            "Content-Type": "application/json"
+          },
+          "request_body": "{\"image_url\": \"http://127.0.0.1:31822/c/p7518a2e201.png\"}",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "23",
+            "Content-Type": "application/json",
+            "Date": "Sun, 20 Dec 2026 10:57:15 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "{\"preview\":\"generated\"}",
+          "elapsed_ms": 3,
+          "error": null,
+          "dispatched_at_ms": 1797764235834,
+          "profile_kind": "png",
+          "url_suffix": ".png",
+          "redirect_mode": false,
+          "repair_reason": null
+        },
+        {
+          "phase": "redirect_check",
+          "round": 1,
+          "step_index": 0,
+          "step_name": "main",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/preview",
+          "request_headers": {
+            "Content-Type": "application/json"
+          },
+          "request_body": "{\"image_url\": \"http://127.0.0.1:31822/r/p7518a2e201.png\"}",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "23",
+            "Content-Type": "application/json",
+            "Date": "Sun, 20 Dec 2026 10:57:15 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "{\"preview\":\"generated\"}",
+          "elapsed_ms": 23,
+          "error": null,
+          "dispatched_at_ms": 1797764235839,
+          "profile_kind": "png",
+          "url_suffix": ".png",
+          "redirect_mode": true,
+          "repair_reason": "safe /r/<id> -> /h2/<id> redirect check"
+        }
+      ],
+      "repair_rounds": 0,
+      "investigation_mode": "deterministic",
+      "agent_trace": [],
+      "triage_source": "rules",
+      "llm_note": "",
+      "recommended_stack": "python",
+      "remediation_code": "import ipaddress\nimport socket\nfrom urllib.parse import urlsplit\n\nimport requests\n\nALLOWED_HOSTS = {\"cdn.example.com\"}\nMAX_BYTES = 5 * 1024 * 1024\n\n\ndef assert_public_host(host: str, port: int) -> None:\n    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)\n    if not infos:\n        raise ValueError(\"unresolved host\")\n    for info in infos:\n        ip = ipaddress.ip_address(info[4][0])\n        if ip.version == 6 and ip.ipv4_mapped:\n            ip = ip.ipv4_mapped\n        if not ip.is_global:\n            raise ValueError(f\"blocked address: {ip}\")\n\n\ndef safe_fetch(url: str) -> bytes:\n    u = urlsplit(url)\n    if u.scheme not in {\"http\", \"https\"} or u.hostname not in ALLOWED_HOSTS:\n        raise ValueError(\"host not allowed\")\n    assert_public_host(u.hostname, u.port or (443 if u.scheme == \"https\" else 80))\n    with requests.get(url, timeout=(3, 5), stream=True, allow_redirects=False) as r:\n        if not (200 <= r.status_code < 300):\n            raise ValueError(f\"unexpected response: {r.status_code}\")\n        data = b\"\"\n        for chunk in r.iter_content(64 * 1024):\n            data += chunk\n            if len(data) > MAX_BYTES:\n                raise ValueError(\"response too large\")\n        return data\n\n\n# For high-assurance code, also pin the validated IP in a custom HTTPAdapter so\n# the connection cannot be re-resolved to a different address (DNS rebinding).\n"
+    },
+    {
+      "plan": {
+        "id": "P004",
+        "title": "GET /fetch · url · direct_url",
+        "endpoint_id": "GET /fetch",
+        "reason": "字段 url 位于查询参数，命中 URL 语义（url）。",
+        "confidence": 0.82,
+        "source": "heuristic",
+        "steps": [
+          {
+            "name": "main",
+            "method": "GET",
+            "path": "/fetch",
+            "path_params": {},
+            "query": {
+              "url": "https://example.com/"
+            },
+            "headers": {},
+            "content_type": null,
+            "body": null
+          }
+        ],
+        "inject": {
+          "step_index": 0,
+          "location": "query",
+          "path": "url",
+          "carrier": "direct_url",
+          "template": "{url}"
+        },
+        "profile": {
+          "kind": "text",
+          "status_code": null,
+          "content_type": null,
+          "canary_token": null,
+          "extra_headers": {},
+          "custom_body": null,
+          "redirect_target": null
+        },
+        "url_suffix": "",
+        "business_hint": ""
+      },
+      "probe_id": "p603740dfe9",
+      "injected_url": "http://127.0.0.1:31822/c/p603740dfe9",
+      "canary_token": "MOB_694E4E92",
+      "classification": "full_read",
+      "classification_label": "Full-Read（响应回显金丝雀内容）",
+      "severity": "high",
+      "confidence": 0.98,
+      "reason": "目标响应（step 1, HTTP 200）回显了只在金丝雀响应中出现的 token MOB_694E4E92，证明服务端完整读取了带外内容。",
+      "evidence_snippet": "fetched:morphoob-canary:MOB_694E4E92",
+      "accepted_events": [
+        {
+          "event_id": "ev_000004_43ebe1",
+          "probe_id": "p603740dfe9",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/c/p603740dfe9",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 1,
+          "served_kind": "text",
+          "received_at_ms": 1797764235838,
+          "latency_ms": 4,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        }
+      ],
+      "filtered_events": [],
+      "attempts": [
+        {
+          "phase": "initial",
+          "round": 0,
+          "step_index": 0,
+          "step_name": "main",
+          "method": "GET",
+          "url": "http://127.0.0.1:8000/fetch?url=http%3A%2F%2F127.0.0.1%3A31822%2Fc%2Fp603740dfe9",
+          "request_headers": {},
+          "request_body": null,
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "36",
+            "Content-Type": "text/plain; charset=utf-8",
+            "Date": "Sun, 20 Dec 2026 10:57:15 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "fetched:morphoob-canary:MOB_694E4E92",
+          "elapsed_ms": 4,
+          "error": null,
+          "dispatched_at_ms": 1797764235834,
+          "profile_kind": "text",
+          "url_suffix": "",
+          "redirect_mode": false,
+          "repair_reason": null
+        }
+      ],
+      "repair_rounds": 0,
+      "investigation_mode": "deterministic",
+      "agent_trace": [],
+      "triage_source": "rules",
+      "llm_note": "",
+      "recommended_stack": "python",
+      "remediation_code": "import ipaddress\nimport socket\nfrom urllib.parse import urlsplit\n\nimport requests\n\nALLOWED_HOSTS = {\"cdn.example.com\"}\nMAX_BYTES = 5 * 1024 * 1024\n\n\ndef assert_public_host(host: str, port: int) -> None:\n    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)\n    if not infos:\n        raise ValueError(\"unresolved host\")\n    for info in infos:\n        ip = ipaddress.ip_address(info[4][0])\n        if ip.version == 6 and ip.ipv4_mapped:\n            ip = ip.ipv4_mapped\n        if not ip.is_global:\n            raise ValueError(f\"blocked address: {ip}\")\n\n\ndef safe_fetch(url: str) -> bytes:\n    u = urlsplit(url)\n    if u.scheme not in {\"http\", \"https\"} or u.hostname not in ALLOWED_HOSTS:\n        raise ValueError(\"host not allowed\")\n    assert_public_host(u.hostname, u.port or (443 if u.scheme == \"https\" else 80))\n    with requests.get(url, timeout=(3, 5), stream=True, allow_redirects=False) as r:\n        if not (200 <= r.status_code < 300):\n            raise ValueError(f\"unexpected response: {r.status_code}\")\n        data = b\"\"\n        for chunk in r.iter_content(64 * 1024):\n            data += chunk\n            if len(data) > MAX_BYTES:\n                raise ValueError(\"response too large\")\n        return data\n\n\n# For high-assurance code, also pin the validated IP in a custom HTTPAdapter so\n# the connection cannot be re-resolved to a different address (DNS rebinding).\n"
+    },
+    {
+      "plan": {
+        "id": "P005",
+        "title": "POST /api/webhooks · destination · direct_url",
+        "endpoint_id": "POST /api/webhooks",
+        "reason": "字段 destination 位于JSON 请求体，命中 URL 语义（destination）。",
+        "confidence": 0.82,
+        "source": "heuristic",
+        "steps": [
+          {
+            "name": "main",
+            "method": "POST",
+            "path": "/api/webhooks",
+            "path_params": {},
+            "query": {},
+            "headers": {},
+            "content_type": "application/json",
+            "body": {
+              "destination": "https://example.com/"
+            }
+          }
+        ],
+        "inject": {
+          "step_index": 0,
+          "location": "json",
+          "path": "destination",
+          "carrier": "direct_url",
+          "template": "{url}"
+        },
+        "profile": {
+          "kind": "text",
+          "status_code": null,
+          "content_type": null,
+          "canary_token": null,
+          "extra_headers": {},
+          "custom_body": null,
+          "redirect_target": null
+        },
+        "url_suffix": "",
+        "business_hint": ""
+      },
+      "probe_id": "pbdd320d3d7",
+      "injected_url": "http://127.0.0.1:31822/c/pbdd320d3d7",
+      "canary_token": "MOB_3A7414D8",
+      "classification": "no_callback",
+      "classification_label": "未触发回调",
+      "severity": "info",
+      "confidence": 0.7,
+      "reason": "最后一次请求返回 HTTP 200，但在等待窗口内没有收到回调。",
+      "evidence_snippet": "",
+      "accepted_events": [],
+      "filtered_events": [],
+      "attempts": [
+        {
+          "phase": "initial",
+          "round": 0,
+          "step_index": 0,
+          "step_name": "main",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/api/webhooks",
+          "request_headers": {
+            "Content-Type": "application/json"
+          },
+          "request_body": "{\"destination\": \"http://127.0.0.1:31822/c/pbdd320d3d7\"}",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "27",
+            "Content-Type": "application/json",
+            "Date": "Sun, 20 Dec 2026 10:57:16 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "{\"id\": \"h1\", \"saved\": true}",
+          "elapsed_ms": 1,
+          "error": null,
+          "dispatched_at_ms": 1797764236342,
+          "profile_kind": "text",
+          "url_suffix": "",
+          "redirect_mode": false,
+          "repair_reason": null
+        },
+        {
+          "phase": "redirect_check",
+          "round": 1,
+          "step_index": 0,
+          "step_name": "main",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/api/webhooks",
+          "request_headers": {
+            "Content-Type": "application/json"
+          },
+          "request_body": "{\"destination\": \"http://127.0.0.1:31822/r/pbdd320d3d7\"}",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "27",
+            "Content-Type": "application/json",
+            "Date": "Sun, 20 Dec 2026 10:57:16 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "{\"id\": \"h2\", \"saved\": true}",
+          "elapsed_ms": 1,
+          "error": null,
+          "dispatched_at_ms": 1797764236344,
+          "profile_kind": "text",
+          "url_suffix": "",
+          "redirect_mode": true,
+          "repair_reason": "safe /r/<id> -> /h2/<id> redirect check"
+        }
+      ],
+      "repair_rounds": 0,
+      "investigation_mode": "deterministic",
+      "agent_trace": [],
+      "triage_source": "rules",
+      "llm_note": "",
+      "recommended_stack": "python",
+      "remediation_code": ""
+    },
+    {
+      "plan": {
+        "id": "P006",
+        "title": "POST /proxy · target_url · direct_url",
+        "endpoint_id": "POST /proxy",
+        "reason": "字段 target_url 位于表单请求体，命中 URL 语义（target、url）。",
+        "confidence": 0.82,
+        "source": "heuristic",
+        "steps": [
+          {
+            "name": "main",
+            "method": "POST",
+            "path": "/proxy",
+            "path_params": {},
+            "query": {},
+            "headers": {},
+            "content_type": "application/x-www-form-urlencoded",
+            "body": {
+              "target_url": "https://example.com/"
+            }
+          }
+        ],
+        "inject": {
+          "step_index": 0,
+          "location": "form",
+          "path": "target_url",
+          "carrier": "direct_url",
+          "template": "{url}"
+        },
+        "profile": {
+          "kind": "text",
+          "status_code": null,
+          "content_type": null,
+          "canary_token": null,
+          "extra_headers": {},
+          "custom_body": null,
+          "redirect_target": null
+        },
+        "url_suffix": "",
+        "business_hint": ""
+      },
+      "probe_id": "p73a63cf313",
+      "injected_url": "http://127.0.0.1:31822/c/p73a63cf313",
+      "canary_token": "MOB_886BACD9",
+      "classification": "full_read",
+      "classification_label": "Full-Read（响应回显金丝雀内容）",
+      "severity": "high",
+      "confidence": 0.98,
+      "reason": "目标响应（step 1, HTTP 200）回显了只在金丝雀响应中出现的 token MOB_886BACD9，证明服务端完整读取了带外内容。",
+      "evidence_snippet": "proxied:morphoob-canary:MOB_886BACD9",
+      "accepted_events": [
+        {
+          "event_id": "ev_000011_4ff5ad",
+          "probe_id": "p73a63cf313",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/c/p73a63cf313",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 1,
+          "served_kind": "text",
+          "received_at_ms": 1797764236358,
+          "latency_ms": 2,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        }
+      ],
+      "filtered_events": [],
+      "attempts": [
+        {
+          "phase": "initial",
+          "round": 0,
+          "step_index": 0,
+          "step_name": "main",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/proxy",
+          "request_headers": {
+            "Content-Type": "application/x-www-form-urlencoded"
+          },
+          "request_body": "target_url=http%3A%2F%2F127.0.0.1%3A31822%2Fc%2Fp73a63cf313",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "36",
+            "Content-Type": "text/plain; charset=utf-8",
+            "Date": "Sun, 20 Dec 2026 10:57:16 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "proxied:morphoob-canary:MOB_886BACD9",
+          "elapsed_ms": 2,
+          "error": null,
+          "dispatched_at_ms": 1797764236356,
+          "profile_kind": "text",
+          "url_suffix": "",
+          "redirect_mode": false,
+          "repair_reason": null
+        }
+      ],
+      "repair_rounds": 0,
+      "investigation_mode": "deterministic",
+      "agent_trace": [],
+      "triage_source": "rules",
+      "llm_note": "",
+      "recommended_stack": "python",
+      "remediation_code": "import ipaddress\nimport socket\nfrom urllib.parse import urlsplit\n\nimport requests\n\nALLOWED_HOSTS = {\"cdn.example.com\"}\nMAX_BYTES = 5 * 1024 * 1024\n\n\ndef assert_public_host(host: str, port: int) -> None:\n    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)\n    if not infos:\n        raise ValueError(\"unresolved host\")\n    for info in infos:\n        ip = ipaddress.ip_address(info[4][0])\n        if ip.version == 6 and ip.ipv4_mapped:\n            ip = ip.ipv4_mapped\n        if not ip.is_global:\n            raise ValueError(f\"blocked address: {ip}\")\n\n\ndef safe_fetch(url: str) -> bytes:\n    u = urlsplit(url)\n    if u.scheme not in {\"http\", \"https\"} or u.hostname not in ALLOWED_HOSTS:\n        raise ValueError(\"host not allowed\")\n    assert_public_host(u.hostname, u.port or (443 if u.scheme == \"https\" else 80))\n    with requests.get(url, timeout=(3, 5), stream=True, allow_redirects=False) as r:\n        if not (200 <= r.status_code < 300):\n            raise ValueError(f\"unexpected response: {r.status_code}\")\n        data = b\"\"\n        for chunk in r.iter_content(64 * 1024):\n            data += chunk\n            if len(data) > MAX_BYTES:\n                raise ValueError(\"response too large\")\n        return data\n\n\n# For high-assurance code, also pin the validated IP in a custom HTTPAdapter so\n# the connection cannot be re-resolved to a different address (DNS rebinding).\n"
+    },
+    {
+      "plan": {
+        "id": "P007",
+        "title": "POST /api/webhooks → POST /api/webhooks/test · destination · two_step",
+        "endpoint_id": "POST /api/webhooks",
+        "reason": "两步触发链：先向 POST /api/webhooks 的 destination 写入金丝雀地址并保存，再调用 POST /api/webhooks/test（测试/触发入口）让服务端发起外连。",
+        "confidence": 0.73,
+        "source": "heuristic",
+        "steps": [
+          {
+            "name": "configure",
+            "method": "POST",
+            "path": "/api/webhooks",
+            "path_params": {},
+            "query": {},
+            "headers": {},
+            "content_type": "application/json",
+            "body": {
+              "destination": "https://example.com/"
+            }
+          },
+          {
+            "name": "trigger",
+            "method": "POST",
+            "path": "/api/webhooks/test",
+            "path_params": {},
+            "query": {},
+            "headers": {},
+            "content_type": "application/json",
+            "body": {
+              "id": "test"
+            }
+          }
+        ],
+        "inject": {
+          "step_index": 0,
+          "location": "json",
+          "path": "destination",
+          "carrier": "direct_url",
+          "template": "{url}"
+        },
+        "profile": {
+          "kind": "text",
+          "status_code": null,
+          "content_type": null,
+          "canary_token": null,
+          "extra_headers": {},
+          "custom_body": null,
+          "redirect_target": null
+        },
+        "url_suffix": "",
+        "business_hint": ""
+      },
+      "probe_id": "pd2a6399400",
+      "injected_url": "http://127.0.0.1:31822/c/pd2a6399400",
+      "canary_token": "MOB_9CA7BE74",
+      "classification": "redirect_following",
+      "classification_label": "Redirect-Following（未拦截 302 重定向）",
+      "severity": "medium",
+      "confidence": 0.9,
+      "reason": "目标服务端跟随了 OOB 服务器 /r/<id> 的 302，跳转到同服务器的 /h2/<id>，触发 hop=2 回调；未拦截重定向。",
+      "evidence_snippet": "",
+      "accepted_events": [
+        {
+          "event_id": "ev_000012_5d188a",
+          "probe_id": "pd2a6399400",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/c/pd2a6399400",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 1,
+          "served_kind": "text",
+          "received_at_ms": 1797764236370,
+          "latency_ms": 12,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        },
+        {
+          "event_id": "ev_000013_97387b",
+          "probe_id": "pd2a6399400",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/r/pd2a6399400",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 1,
+          "served_kind": "redirect",
+          "received_at_ms": 1797764236383,
+          "latency_ms": 11,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        },
+        {
+          "event_id": "ev_000014_53874e",
+          "probe_id": "pd2a6399400",
+          "protocol": "http",
+          "method": "GET",
+          "path": "/h2/pd2a6399400",
+          "query": "",
+          "host": "127.0.0.1:31822",
+          "query_name": "",
+          "query_type": "",
+          "remote_ip": "127.0.0.1",
+          "user_agent": "Python-urllib/3.11",
+          "headers": {
+            "Accept-Encoding": "identity",
+            "Connection": "close",
+            "User-Agent": "Python-urllib/3.11"
+          },
+          "request_body": "",
+          "request_body_truncated": false,
+          "hop": 2,
+          "served_kind": "text",
+          "received_at_ms": 1797764236395,
+          "latency_ms": 23,
+          "fake_score": 0,
+          "fake_reasons": [],
+          "is_fake": false
+        }
+      ],
+      "filtered_events": [],
+      "attempts": [
+        {
+          "phase": "initial",
+          "round": 0,
+          "step_index": 0,
+          "step_name": "configure",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/api/webhooks",
+          "request_headers": {
+            "Content-Type": "application/json"
+          },
+          "request_body": "{\"destination\": \"http://127.0.0.1:31822/c/pd2a6399400\"}",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "27",
+            "Content-Type": "application/json",
+            "Date": "Sun, 20 Dec 2026 10:57:16 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "{\"id\": \"h3\", \"saved\": true}",
+          "elapsed_ms": 1,
+          "error": null,
+          "dispatched_at_ms": 1797764236356,
+          "profile_kind": "text",
+          "url_suffix": "",
+          "redirect_mode": false,
+          "repair_reason": null
+        },
+        {
+          "phase": "initial",
+          "round": 0,
+          "step_index": 1,
+          "step_name": "trigger",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/api/webhooks/test",
+          "request_headers": {
+            "Content-Type": "application/json"
+          },
+          "request_body": "{\"id\": \"test\"}",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "19",
+            "Content-Type": "application/json",
+            "Date": "Sun, 20 Dec 2026 10:57:16 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "{\"dispatched\":true}",
+          "elapsed_ms": 12,
+          "error": null,
+          "dispatched_at_ms": 1797764236358,
+          "profile_kind": "text",
+          "url_suffix": "",
+          "redirect_mode": false,
+          "repair_reason": null
+        },
+        {
+          "phase": "redirect_check",
+          "round": 1,
+          "step_index": 0,
+          "step_name": "configure",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/api/webhooks",
+          "request_headers": {
+            "Content-Type": "application/json"
+          },
+          "request_body": "{\"destination\": \"http://127.0.0.1:31822/r/pd2a6399400\"}",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "27",
+            "Content-Type": "application/json",
+            "Date": "Sun, 20 Dec 2026 10:57:16 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "{\"id\": \"h4\", \"saved\": true}",
+          "elapsed_ms": 1,
+          "error": null,
+          "dispatched_at_ms": 1797764236370,
+          "profile_kind": "text",
+          "url_suffix": "",
+          "redirect_mode": true,
+          "repair_reason": "safe /r/<id> -> /h2/<id> redirect check"
+        },
+        {
+          "phase": "redirect_check",
+          "round": 1,
+          "step_index": 1,
+          "step_name": "trigger",
+          "method": "POST",
+          "url": "http://127.0.0.1:8000/api/webhooks/test",
+          "request_headers": {
+            "Content-Type": "application/json"
+          },
+          "request_body": "{\"id\": \"test\"}",
+          "status": 200,
+          "response_headers": {
+            "Content-Length": "19",
+            "Content-Type": "application/json",
+            "Date": "Sun, 20 Dec 2026 10:57:16 GMT",
+            "Server": "BaseHTTP/0.6 Python/3.11.0"
+          },
+          "response_body": "{\"dispatched\":true}",
+          "elapsed_ms": 22,
+          "error": null,
+          "dispatched_at_ms": 1797764236372,
+          "profile_kind": "text",
+          "url_suffix": "",
+          "redirect_mode": true,
+          "repair_reason": "safe /r/<id> -> /h2/<id> redirect check"
+        }
+      ],
+      "repair_rounds": 0,
+      "investigation_mode": "deterministic",
+      "agent_trace": [],
+      "triage_source": "rules",
+      "llm_note": "",
+      "recommended_stack": "python",
+      "remediation_code": "import ipaddress\nimport socket\nfrom urllib.parse import urlsplit\n\nimport requests\n\nALLOWED_HOSTS = {\"cdn.example.com\"}\nMAX_BYTES = 5 * 1024 * 1024\n\n\ndef assert_public_host(host: str, port: int) -> None:\n    infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)\n    if not infos:\n        raise ValueError(\"unresolved host\")\n    for info in infos:\n        ip = ipaddress.ip_address(info[4][0])\n        if ip.version == 6 and ip.ipv4_mapped:\n            ip = ip.ipv4_mapped\n        if not ip.is_global:\n            raise ValueError(f\"blocked address: {ip}\")\n\n\ndef safe_fetch(url: str) -> bytes:\n    u = urlsplit(url)\n    if u.scheme not in {\"http\", \"https\"} or u.hostname not in ALLOWED_HOSTS:\n        raise ValueError(\"host not allowed\")\n    assert_public_host(u.hostname, u.port or (443 if u.scheme == \"https\" else 80))\n    with requests.get(url, timeout=(3, 5), stream=True, allow_redirects=False) as r:\n        if not (200 <= r.status_code < 300):\n            raise ValueError(f\"unexpected response: {r.status_code}\")\n        data = b\"\"\n        for chunk in r.iter_content(64 * 1024):\n            data += chunk\n            if len(data) > MAX_BYTES:\n                raise ValueError(\"response too large\")\n        return data\n\n\n# For high-assurance code, also pin the validated IP in a custom HTTPAdapter so\n# the connection cannot be re-resolved to a different address (DNS rebinding).\n"
+    }
+  ],
+  "warnings": [],
+  "filtered_callback_count": 0,
+  "engine": {
+    "base_url": "http://127.0.0.1:31822",
+    "control_listen": "127.0.0.1:31823",
+    "dns_listen": "127.0.0.1:56112",
+    "event_count": 0,
+    "http_listen": "127.0.0.1:31822",
+    "probe_count": 0,
+    "service": "morphoobd",
+    "status": "ok",
+    "version": "0.1.0",
+    "deliver_from": "engine",
+    "oob_provider": "engine",
+    "profile": "quick",
+    "campaign_waves": [
+      {
+        "wave": 1,
+        "plans": 7,
+        "positive": 6,
+        "auth_errors": 0,
+        "not_found_or_method": 0
+      }
+    ],
+    "elapsed_s": 1.08
+  }
+}

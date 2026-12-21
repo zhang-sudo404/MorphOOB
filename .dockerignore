@@ -1,0 +1,12 @@
+.env
+.git
+.tools
+out
+dist
+build
+*.egg-info
+__pycache__
+*.pyc
+*.log
+python/tests
+go-core/bin

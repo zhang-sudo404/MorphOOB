@@ -1,0 +1,86 @@
+openapi: 3.0.3
+info:
+  title: MorphOOB Local Demo Lab
+  version: "0.1.0"
+servers:
+  - url: http://127.0.0.1:8000
+paths:
+  /fetch:
+    get:
+      summary: Fetch remote text content (query SSRF -> full_read)
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+  /preview:
+    post:
+      summary: Generate preview from remote image URL (JSON SSRF)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                image_url:
+                  type: string
+                  format: uri
+  /proxy:
+    post:
+      summary: Fetch remote URL submitted via form (form SSRF -> full_read)
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                target_url:
+                  type: string
+                  format: uri
+  /avatar:
+    get:
+      summary: Fetch avatar from custom header (header SSRF)
+      parameters:
+        - name: X-Avatar-Url
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uri
+  /api/webhooks:
+    post:
+      summary: Save webhook callback configuration (step 1 of two-step chain)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                destination:
+                  type: string
+                  format: uri
+  /api/webhooks/test:
+    post:
+      summary: Trigger saved webhook test delivery (step 2 of two-step chain)
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                id:
+                  type: string
+  /safe/echo:
+    get:
+      summary: Safe control endpoint (no outbound request)
+      parameters:
+        - name: name
+          in: query
+          schema:
+            type: string

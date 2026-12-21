@@ -1,0 +1,438 @@
+# MorphOOB built-in outbound HTTP contract scenario playbooks.
+# Each card describes a common web application outbound-fetch pattern, the
+# diagnostic signals observed on the target or canary listener, and safe
+# verification actions using the local MorphOOB canary responder.
+
+playbooks:
+  - id: webhook_challenge_handshake
+    title: Webhook POST JSON Verification / Challenge-Response Handshake
+    summary: >
+      Webhook subscription endpoints often verify ownership by sending an inbound
+      POST callback containing a JSON challenge or token field and requiring the
+      exact challenge value echoed back as JSON before persisting the subscription.
+    signals:
+      - challenge
+      - url_verification
+      - verification
+      - verify
+      - handshake
+      - webhook
+      - callback
+      - mismatch
+      - validation
+    recommended_actions:
+      - Call inspect_oob_events to read the inbound callback method, headers, query, and request_body.
+      - Extract any challenge, token, or verification field from the inbound JSON payload.
+      - Call morph_probe_response with kind='json' and custom_body echoing the required field.
+      - Re-send the registration request, then trigger any test/ping endpoint using the returned ID.
+    oob_profiles: [json, text]
+
+  - id: webhook_query_challenge_handshake
+    title: Webhook GET Query Verification (echostr / hub.challenge)
+    summary: >
+      Subscription and messaging platforms frequently verify callback URLs via a
+      GET request carrying echostr, hub.challenge, or challenge in the query string
+      and expecting that exact string returned as plain text.
+    signals:
+      - echostr
+      - hub.challenge
+      - hub.verify_token
+      - hub.mode
+      - subscribe
+      - query
+      - verify_url
+      - webhook
+    recommended_actions:
+      - Call inspect_oob_events and inspect the recorded query string on the inbound GET callback.
+      - Extract the echostr or hub.challenge query parameter value.
+      - Call morph_probe_response with kind='text' and custom_body set to the exact token string.
+      - Re-send the subscription request and check whether subsequent webhook events arrive.
+    oob_profiles: [text]
+
+  - id: soft_json_error_recovery
+    title: HTTP 200 Application-Level Soft Error
+    summary: >
+      Many enterprise APIs return HTTP 200 OK even when validation fails, placing
+      error details inside JSON fields such as ok=false, success=false, code!=0,
+      error, errmsg, or msg.
+    signals:
+      - '"ok": false'
+      - '"ok":false'
+      - '"success": false'
+      - '"success":false'
+      - '"code":'
+      - '"error":'
+      - '"errmsg"'
+      - '"message":'
+      - missing
+      - required
+      - invalid
+      - 请先
+      - 不能为空
+      - 缺少
+      - 失败
+    recommended_actions:
+      - Inspect the business error message inside the HTTP 200 JSON body carefully.
+      - Patch missing parameters, enums, or headers and retry send_target_request.
+      - If a prerequisite entity or setting is required, call lookup_surface_endpoints to locate its setup route.
+    oob_profiles: [json, text]
+
+  - id: strict_media_and_head_preflight
+    title: Strict Image / Media Validator & HEAD Preflight
+    summary: >
+      Avatar, logo, favicon, and thumbnail endpoints commonly check URL file
+      extensions, send a HEAD preflight to verify Content-Type/Content-Length,
+      and decode actual image bytes (PNG/JPEG/GIF/SVG).
+    signals:
+      - png
+      - jpeg
+      - jpg
+      - gif
+      - svg
+      - image
+      - avatar
+      - logo
+      - icon
+      - favicon
+      - thumbnail
+      - photo
+      - picture
+      - head
+      - content-type
+      - content-length
+      - 图片
+      - 头像
+    recommended_actions:
+      - Call inspect_oob_events to check whether the target sent a HEAD or GET callback.
+      - Call morph_probe_response with kind='png' (or jpeg/gif/svg matching the error) and set matching url_suffix.
+      - Re-send the request so extension, Content-Type, Content-Length, and binary decoding checks all pass.
+    oob_profiles: [png, jpeg, gif, svg]
+
+  - id: link_preview_opengraph_unfurl
+    title: Link Preview / OpenGraph / Metadata Unfurler
+    summary: >
+      Chat cards, bookmark tools, and social link previewers fetch HTML pages and
+      require valid <title> or OpenGraph <meta property="og:title"> tags before
+      returning a successful preview response.
+    signals:
+      - unfurl
+      - preview
+      - link_preview
+      - opengraph
+      - og:title
+      - oembed
+      - metadata
+      - title
+      - card
+      - bookmark
+      - 预览
+      - 链接卡片
+    recommended_actions:
+      - Call morph_probe_response with kind='html' and custom_body containing valid <title> and OpenGraph meta tags plus the canary token.
+      - Retry the preview endpoint and check whether the target echoes the title or fetches a referenced og:image URL.
+    oob_profiles: [html, png]
+
+  - id: structured_feed_and_document_fetch
+    title: Structured Feed / XML / JSON Consumer
+    summary: >
+      RSS/Atom readers, sitemap importers, and remote JSON config loaders require
+      syntactically valid RSS, XML, or JSON documents and may validate specific
+      top-level fields.
+    signals:
+      - rss
+      - atom
+      - feed
+      - xml
+      - json
+      - schema
+      - parse
+      - syntax
+      - sitemap
+      - 导入
+      - 订阅
+    recommended_actions:
+      - Call morph_probe_response with kind='rss', 'xml', or 'json' matching the consumer format.
+      - If the error names required JSON keys or XML elements, supply a minimal valid custom_body including those keys and the canary token.
+      - Align url_suffix (.rss, .xml, .json) if extension checks apply.
+    oob_profiles: [rss, xml, json]
+
+  - id: prerequisite_resource_chain
+    title: Multi-Step Prerequisite Resource / Workflow Chain
+    summary: >
+      Outbound fetch operations often depend on an existing workspace, project,
+      draft, saved configuration ID, or CSRF token created by an earlier endpoint.
+    signals:
+      - not found
+      - does not exist
+      - workspace
+      - project
+      - draft
+      - csrf
+      - token
+      - create
+      - register
+      - save
+      - trigger
+      - test
+      - ping
+      - 不存在
+      - 创建
+    recommended_actions:
+      - Call lookup_surface_endpoints to locate creation, token, or trigger routes in the API surface.
+      - Invoke the prerequisite route via send_target_request on the same authorized target and capture its returned ID.
+      - Supply the captured ID in the follow-up step and inspect_oob_events.
+    oob_profiles: [text, json]
+
+  - id: rich_text_and_export_carrier
+    title: Rich-Text / HTML-to-PDF / Document Export Renderer
+    summary: >
+      PDF generators, certificate/invoice exporters, Markdown converters, and
+      headless-browser screenshot tools fetch external resources embedded inside
+      HTML <img>, Markdown ![](url), or SVG <image> markup rather than plain URL fields.
+    signals:
+      - markdown
+      - html
+      - pdf
+      - export
+      - render
+      - template
+      - report
+      - document
+      - invoice
+      - certificate
+      - screenshot
+      - convert
+      - 导出
+      - 渲染
+      - 模板
+    recommended_actions:
+      - Morph the OOB probe to a valid image format (png or svg) so document renderers load it without error.
+      - If a plain URL string did not trigger an outbound fetch, test markup carriers such as ![canary]($CANARY_URL) or <img src="$CANARY_URL">.
+    oob_profiles: [png, svg, html]
+
+  - id: sso_oidc_oauth_metadata
+    title: SSO / OIDC / OAuth / SAML Backend Metadata Discovery
+    summary: >
+      Identity provider configurations fetch backend endpoints such as token_url,
+      userinfo_url, jwks_uri, oidc discovery (.well-known/openid-configuration),
+      SAML metadata_url, or SCIM base URLs and validate the returned JSON/XML schema.
+    signals:
+      - oidc
+      - oauth
+      - jwks
+      - issuer
+      - token_url
+      - userinfo
+      - saml
+      - metadata_url
+      - discovery
+      - scim
+      - sso
+      - idp
+    recommended_actions:
+      - Inspect the error message to see whether OIDC discovery JSON, JWKS JSON ({"keys":[]}), or SAML EntityDescriptor XML is expected.
+      - Call morph_probe_response with a minimal valid JSON/XML document matching the required keys and retry configuration.
+    oob_profiles: [json, xml]
+
+  - id: site_ownership_verification
+    title: Site / Domain Ownership File or Meta Tag Verification
+    summary: >
+      Webmaster, analytics, CDN origin, and domain verification flows actively
+      fetch a specified URL expecting a verification token inside the response
+      body, XML document, or HTML meta tag.
+    signals:
+      - ownership
+      - siteauth
+      - verify_domain
+      - domain_verify
+      - well-known
+      - meta_tag
+      - verification_code
+      - origin_check
+      - 归属验证
+      - 域名验证
+    recommended_actions:
+      - Check whether the target response or previous step issued a verification token string.
+      - Call morph_probe_response to return that token in plain text, HTML meta tag, or XML, then trigger verification.
+    oob_profiles: [html, xml, text]
+
+  - id: api_spec_and_schema_import
+    title: OpenAPI / Swagger / GraphQL Schema URL Import
+    summary: >
+      API gateways, developer portals, and workflow builders import API specs
+      from a remote URL and validate that the fetched response is a parseable
+      OpenAPI 3.0 or Swagger 2.0 JSON document.
+    signals:
+      - openapi
+      - swagger
+      - schema_url
+      - spec_url
+      - api_doc
+      - graphql
+      - introspection
+      - import_spec
+      - wsdl
+    recommended_actions:
+      - Call morph_probe_response with kind='json' and a minimal valid OpenAPI 3.0 JSON document containing the canary token in info.title.
+      - Retry the schema import endpoint and check inspect_oob_events.
+    oob_profiles: [json, xml]
+
+  - id: calendar_and_pim_subscription
+    title: Calendar (iCalendar / ICS / CalDAV) & Contact (vCard) Subscription
+    summary: >
+      Calendar apps, mail clients, and PIM tools subscribe to remote calendar or
+      contact URLs and expect valid text/calendar (BEGIN:VCALENDAR) or text/vcard
+      content before storing the subscription.
+    signals:
+      - calendar
+      - ical
+      - ics
+      - caldav
+      - vcard
+      - carddav
+      - vcalendar
+      - vevent
+      - 日历
+      - 订阅
+    recommended_actions:
+      - Call morph_probe_response with kind='text', content_type='text/calendar', url_suffix='.ics', and a minimal valid VCALENDAR custom_body.
+      - Re-send the subscription request and check for follow-up sync callbacks.
+    oob_profiles: [text]
+
+  - id: csv_and_dataset_import
+    title: Remote CSV / Tabular Dataset / Cloud File Pull Import
+    summary: >
+      Analytics dashboards, BI connectors, and bulk importers fetch CSV, TSV, or
+      JSON array datasets from a remote URL and validate header rows or schema.
+    signals:
+      - csv
+      - tsv
+      - dataset
+      - spreadsheet
+      - table
+      - bulk_import
+      - file_url
+      - download_url
+      - file_reference
+      - 数据导入
+      - 表格
+    recommended_actions:
+      - Call morph_probe_response with kind='text', content_type='text/csv', url_suffix='.csv', and a minimal two-line CSV custom_body (or valid JSON array).
+      - Retry the import request and inspect_oob_events.
+    oob_profiles: [text, json]
+
+  - id: proxy_bff_passthrough_api
+    title: Proxy / BFF / Passthrough / Relay Endpoint
+    summary: >
+      Backend-for-frontend (BFF), CORS proxy, and passthrough endpoints accept
+      a target URL (sometimes alongside method, headers, and body fields) and
+      relay the request server-side.
+    signals:
+      - proxy
+      - bff
+      - passthrough
+      - relay
+      - forward
+      - gateway
+      - upstream
+      - fetch
+      - 代理
+      - 转发
+    recommended_actions:
+      - Ensure required relay parameters (e.g., method='GET', headers={}) are present in the request body or query.
+      - Use $CANARY_URL first to test full-read or blind HTTP, then test $CANARY_REDIRECT_URL to verify redirect handling.
+    oob_profiles: [text, json]
+
+  - id: ai_ml_rag_and_multimodal_fetch
+    title: AI / ML / Multimodal / RAG Remote Resource Ingestion
+    summary: >
+      Multimodal inference APIs, RAG document ingestors, OCR/image-classification
+      endpoints, and workflow HTTP nodes fetch remote URLs from fields such as
+      image_url, images[], file_url, api_base, or url_input.
+    signals:
+      - image_url
+      - images
+      - file_url
+      - api_base
+      - url_input
+      - rag
+      - ingest
+      - classify
+      - classification
+      - ocr
+      - vision
+      - multimodal
+      - embedding
+      - model
+    recommended_actions:
+      - For image/vision/OCR endpoints, morph the OOB probe to valid PNG with .png suffix and pass $CANARY_URL (including array fields like images=[$CANARY_URL]).
+      - For RAG/document ingest endpoints, morph the OOB probe to valid HTML, JSON, or text containing the canary token.
+    oob_profiles: [png, html, json, text]
+
+  - id: healthcheck_and_uptime_monitor
+    title: Uptime Monitor / Healthcheck / Connectivity Test
+    summary: >
+      Monitoring and integration connectivity-test endpoints probe a user-supplied
+      URL and may check for HTTP 200 OK or an expected response keyword before
+      marking the check healthy.
+    signals:
+      - health
+      - healthcheck
+      - uptime
+      - monitor
+      - status_check
+      - connectivity
+      - test_connection
+      - heartbeat
+      - 连通性
+      - 健康检查
+    recommended_actions:
+      - Call inspect_oob_events to verify whether the probe reached the listener and check its method/headers.
+      - If the target checks for a specific status code or response body string, call morph_probe_response to match it.
+    oob_profiles: [text, json]
+
+  - id: method_and_header_mismatch
+    title: HTTP Method / Content-Type / Header-Driven Outbound Contract
+    summary: >
+      Endpoints may reject an assumed HTTP method (405 Method Not Allowed),
+      require a specific Accept or Content-Type header (406/415), or read the
+      outbound URL from a custom header such as X-Callback-Url or Referer.
+    signals:
+      - '405'
+      - '406'
+      - '415'
+      - method not allowed
+      - unsupported media type
+      - not acceptable
+      - allow
+      - header
+      - x-callback
+      - referer
+      - accept
+    recommended_actions:
+      - Check the Allow response header or error text for the accepted HTTP method or Content-Type.
+      - Adjust the HTTP method or headers in send_target_request while staying strictly on the authorized target origin.
+    oob_profiles: [text, json]
+
+  - id: async_background_worker
+    title: Asynchronous Job Queue / Delayed Callback
+    summary: >
+      Endpoints returning 202 Accepted or a job_id/task_id often hand off remote
+      fetching to an asynchronous worker that runs after a short delay or upon
+      polling a job status route.
+    signals:
+      - '202'
+      - accepted
+      - queued
+      - pending
+      - async
+      - job_id
+      - task_id
+      - processing
+      - worker
+      - 队列
+      - 异步
+    recommended_actions:
+      - Call lookup_surface_endpoints to check for a task/job status or trigger route.
+      - Call inspect_oob_events with wait_seconds=2..3 so the background worker has time to reach the canary listener.
+    oob_profiles: [text, png, json]

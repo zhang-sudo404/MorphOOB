@@ -1,0 +1,157 @@
+openapi: 3.0.3
+info:
+  title: MorphOOB Demo API
+  version: "1.0"
+  description: 仅用于演示接口语义与载体规划，不包含任何可运行靶场。
+servers:
+  - url: http://127.0.0.1:8000
+paths:
+  /api/avatar:
+    post:
+      summary: 上传头像链接（严格 PNG 校验）
+      description: 服务端下载 avatar_source 指向的图片，并校验扩展名与 image/png 文件头。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, avatar_source]
+              properties:
+                user_id:
+                  type: string
+                  example: u_1001
+                avatar_source:
+                  type: string
+                  format: uri
+                  description: 头像图片地址，服务端会下载并校验 PNG
+      responses:
+        "200":
+          description: ok
+
+  /api/import/profile:
+    post:
+      summary: 个人资料导入
+      description: 从第三方资料同步昵称、头像来源与个人主页。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                profile:
+                  type: object
+                  properties:
+                    display_name:
+                      type: string
+                    avatar_source:
+                      type: string
+                      description: 头像来源地址，服务端会去拉取
+                    website:
+                      type: string
+                      description: 个人主页链接
+      responses:
+        "200":
+          description: ok
+
+  /api/documents/export:
+    post:
+      summary: Markdown 文档导出为 PDF
+      description: 服务端渲染 Markdown/HTML 内容并加载其中的图片。
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [markdown]
+              properties:
+                markdown:
+                  type: string
+                  description: 文档 Markdown 正文，渲染时会加载图片外链
+                template:
+                  type: string
+                  default: default
+      responses:
+        "200":
+          description: ok
+
+  /api/webhooks:
+    post:
+      summary: 保存 Webhook 回调通知配置
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [destination, event_types]
+              properties:
+                destination:
+                  type: string
+                  description: 回调通知目标地址
+                event_types:
+                  type: array
+                  items:
+                    type: string
+                  default: ["user.created"]
+                active:
+                  type: boolean
+                  default: true
+      responses:
+        "201":
+          description: created
+
+  /api/webhooks/test:
+    post:
+      summary: 测试连接（触发服务端向已保存地址发送测试事件）
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_type]
+              properties:
+                event_type:
+                  type: string
+                  enum: [ping, test]
+                  default: ping
+      responses:
+        "200":
+          description: ok
+
+  /api/notify:
+    post:
+      summary: 发送通知（支持自定义回调头）
+      parameters:
+        - in: header
+          name: X-Callback-Url
+          required: false
+          schema:
+            type: string
+            format: uri
+          description: 结果回调地址
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                message:
+                  type: string
+                  default: hello
+      responses:
+        "200":
+          description: ok
+
+  /api/proxy:
+    get:
+      summary: 普通 URL 代理（明文 url 参数）
+      parameters:
+        - in: query
+          name: url
+          required: true
+          schema:
+            type: string
+            format: uri
+      responses:
+        "200":
+          description: ok
