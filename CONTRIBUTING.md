@@ -1,6 +1,10 @@
 # Contributing to MorphOOB
 
-Thank you for contributing! All contributions must keep MorphOOB defensive, self-hosted, reproducible, and free of real target data.
+This repository is shared **as-is** under the MIT License as a personal open-source release.
+
+**Issues, Discussions, and Pull Requests are not actively reviewed or accepted.** Please feel free to **fork** the repository and adapt it for your own authorized testing workflows.
+
+If you maintain a fork, the following original design principles and local test commands may help:
 
 ## Ground Rules
 
@@ -28,7 +32,7 @@ python -m unittest discover -s python\tests -p "test_*.py" -v
 python -m morphoob.benchmark
 ```
 
-## Ways to Contribute (`good first issue` / `help wanted`)
+## Ideas for Your Own Fork
 
 - **Add a protocol seed**: define a public protocol surface in YAML matching `examples/lab/lab_seed.yaml` schema and add a unit test in `python/tests/test_protocol_seeds.py`.
 - **Add a playbook card**: extend `python/src/morphoob/playbooks/builtin.yaml` for a common outbound HTTP contract (Webhook, SSO/OIDC, ICS, RSS, etc.).

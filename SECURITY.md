@@ -6,10 +6,10 @@ MorphOOB is designed strictly for **authorized security auditing**, defensive re
 
 ## Reporting a Vulnerability in MorphOOB
 
-If you discover a security issue in MorphOOB itself (for example, template path traversal, SSRF/redirect bypass inside the Go engine, secret leakage in reports, or unsafe MCP exposure):
+This repository is published **as-is** under the MIT License as a personal open-source snapshot and is **not actively monitored for vulnerability reports, issues, or support requests**.
 
-- Please use GitHub **Private Vulnerability Reporting** (Security Advisories) on this repository rather than opening a public issue.
-- Include the affected component/version, minimal reproduction steps (using `127.0.0.1` fixtures only), and suggested impact/fix.
+- Issues, Discussions, and Private Vulnerability Reporting are intentionally disabled.
+- If you find a bug or security concern, please fork the repository and maintain your own fix.
 
 ## Telemetry & Data Flow Transparency
 
