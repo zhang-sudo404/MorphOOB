@@ -54,6 +54,7 @@ class DiscoverOptions:
     interactive_wait_fn: Callable[[], None] | None = None
     networkidle_wait_ms: int = 5000
     progress: Callable[[str], None] | None = None
+    llm_mode: str = "conservative"  # conservative | explore
 
 
 @dataclass
@@ -249,6 +250,7 @@ def discover_surface(
                 networkidle_wait_ms=options.networkidle_wait_ms,
                 page_timeout_ms=options.page_timeout_ms,
                 progress=progress,
+                llm_mode=options.llm_mode,
             )
             browser_res = run_browser_discovery(b_opts, llm=llm)
             warnings.extend(browser_res.warnings)
@@ -288,6 +290,7 @@ def discover_surface(
         max_js_files=options.max_js_files,
         llm=llm,
         progress=progress,
+        llm_mode=options.llm_mode,
     )
     warnings.extend(static_res.warnings)
     notify(

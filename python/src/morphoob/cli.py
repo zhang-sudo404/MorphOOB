@@ -11,6 +11,22 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import __version__
+from .console import (
+    BOLD_MAGENTA,
+    CYAN,
+    DEBUG,
+    GRAY,
+    GREEN,
+    MAGENTA,
+    NORMAL,
+    SILENT,
+    VERBOSE,
+    YELLOW,
+    Console,
+    env_debug_enabled,
+    format_ms,
+    strip_ansi,
+)
 from .coordinator import CampaignCoordinator, CoordinatorOptions
 from .discover import DiscoverOptions, discover_surface, write_discovery_artifacts
 from .auto_templates import (
@@ -48,6 +64,12 @@ def _add_llm_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--llm-base-url", default=None, help="OpenAI-compatible base URL (env MORPHOOB_LLM_BASE_URL)")
     p.add_argument("--llm-api-key", default=None, help="API key (or env MORPHOOB_LLM_API_KEY / OPENAI_API_KEY)")
     p.add_argument("--no-llm", action="store_true", help="disable LLM and use deterministic rules only")
+    p.add_argument(
+        "--llm-mode",
+        choices=["conservative", "explore"],
+        default="conservative",
+        help="conservative (default, grounded/bounded LLM) or explore (lift soft AI caps: allow ungrounded same-origin hypotheses tagged llm_hypothesis in a deferred wave, larger JS/workspace/tool/revision/step budgets; hard safety locks & deterministic triage stay ON)",
+    )
 
 
 def _make_llm(args: argparse.Namespace) -> LLMClient:
@@ -95,15 +117,98 @@ def _add_discovery_args(p: argparse.ArgumentParser) -> None:
     d_group.add_argument("--progress", action=argparse.BooleanOptionalAction, default=True, help="print live discovery progress to stderr (JS bundles, endpoints, fields)")
 
 
-def _discovery_progress(args: argparse.Namespace) -> Callable[[str], None] | None:
-    if getattr(args, "quiet", False) or not getattr(args, "progress", True):
+def _add_output_args(p: argparse.ArgumentParser, *, top_level: bool = False) -> None:
+    prefix = "top_" if top_level else ""
+    group = p.add_argument_group("output")
+    group.add_argument(
+        "-q",
+        "--quiet",
+        "-s",
+        "--silent",
+        dest=f"{prefix}quiet",
+        action="store_true",
+        default=False,
+        help="silent mode: hide banner and progress logs; emit only results and errors",
+    )
+    group.add_argument(
+        "-v",
+        "--verbose",
+        dest=f"{prefix}verbose",
+        action="count",
+        default=0,
+        help="increase output verbosity (-v verbose details, -vv debug diagnostics)",
+    )
+    group.add_argument(
+        "--debug",
+        dest=f"{prefix}debug",
+        action="store_true",
+        default=False,
+        help="debug mode (equivalent to -vv; prints tracebacks on error)",
+    )
+    group.add_argument(
+        "-nc",
+        "--no-color",
+        dest=f"{prefix}no_color",
+        action="store_true",
+        default=False,
+        help="disable ANSI colors (also respects NO_COLOR env var)",
+    )
+    group.add_argument(
+        "-nb",
+        "--no-banner",
+        dest=f"{prefix}no_banner",
+        action="store_true",
+        default=False,
+        help="hide the ASCII logo banner",
+    )
+
+
+def _is_debug(args: argparse.Namespace) -> bool:
+    verbose_n = int(getattr(args, "verbose", 0) or 0) + int(getattr(args, "top_verbose", 0) or 0)
+    return bool(
+        getattr(args, "debug", False)
+        or getattr(args, "top_debug", False)
+        or verbose_n >= 2
+        or env_debug_enabled()
+    )
+
+
+def _make_console(args: argparse.Namespace, *, json_mode: bool = False) -> Console:
+    quiet = bool(getattr(args, "quiet", False) or getattr(args, "top_quiet", False))
+    verbose_n = int(getattr(args, "verbose", 0) or 0) + int(getattr(args, "top_verbose", 0) or 0)
+    debug = bool(getattr(args, "debug", False) or getattr(args, "top_debug", False))
+    no_color = bool(getattr(args, "no_color", False) or getattr(args, "top_no_color", False))
+    no_banner = bool(getattr(args, "no_banner", False) or getattr(args, "top_no_banner", False))
+    if quiet:
+        verbosity = SILENT
+    elif debug or verbose_n >= 2 or env_debug_enabled():
+        verbosity = DEBUG
+    elif verbose_n >= 1:
+        verbosity = VERBOSE
+    elif json_mode:
+        verbosity = SILENT
+    else:
+        verbosity = NORMAL
+    return Console(
+        verbosity=verbosity,
+        no_color=no_color,
+        show_banner=not (no_banner or json_mode or quiet),
+    )
+
+
+def _discovery_progress(args: argparse.Namespace, console: Console) -> Callable[[str], None] | None:
+    if console.verbosity == SILENT or not getattr(args, "progress", True):
         return None
-    return lambda message: print(message, file=sys.stderr, flush=True)
+    return console.route_log
 
 
 def _load_discovery_context(
-    args: argparse.Namespace, *, llm: LLMClient | None = None
+    args: argparse.Namespace,
+    *,
+    llm: LLMClient | None = None,
+    console: Console | None = None,
 ) -> tuple[SpecBundle, dict[str, str], dict[str, str], Any, bool, str]:
+    c = console or _make_console(args)
     har = getattr(args, "har", None)
     spec = getattr(args, "spec", None)
     url = getattr(args, "url", None)
@@ -128,9 +233,10 @@ def _load_discovery_context(
                 trust_env=getattr(args, "trust_env", False),
                 timeout=getattr(args, "fetch_timeout", 15.0),
                 page_timeout_ms=getattr(args, "page_timeout_ms", 25000),
-                quiet=getattr(args, "quiet", False),
+                quiet=(c.verbosity == SILENT),
                 networkidle_wait_ms=getattr(args, "networkidle_wait_ms", 5000),
-                progress=_discovery_progress(args),
+                progress=_discovery_progress(args, c),
+                llm_mode=getattr(args, "llm_mode", "conservative") or "conservative",
             ),
             llm=llm if (llm and llm.available) else None,
         )
@@ -167,23 +273,19 @@ def _load_bundle(
     return bundle, session_headers, js_sources
 
 
-def _print_plan_summary(plans: list[Any], warnings: list[str]) -> None:
+def _print_plan_summary(plans: list[Any], warnings: list[str], console: Console) -> None:
     if not plans:
-        print("No carrier plans found.")
+        console.inf("No carrier plans found.")
     for p in plans:
-        chain = " -> ".join(f"{s.method} {s.path}" for s in p.steps)
-        loc = f"{p.inject.location}:{p.inject.path}"
-        suffix = f" suffix={p.url_suffix}" if p.url_suffix else ""
-        print(
-            f"{p.id}  [{p.source}]  conf={p.confidence:.2f}  {chain}  |  {loc}  carrier={p.inject.carrier}  "
-            f"profile={p.profile.kind}{suffix}"
-        )
-        print(f"      {p.reason}")
+        for line in console.format_plan_lines(p):
+            console.out(line)
     for w in warnings:
-        print(f"[warn] {w}", file=sys.stderr)
+        console.warn(w)
 
 
 def cmd_discover(args: argparse.Namespace) -> int:
+    console = _make_console(args, json_mode=args.json)
+    console.banner(__version__)
     llm = _make_llm(args)
     disc = discover_surface(
         DiscoverOptions(
@@ -203,9 +305,10 @@ def cmd_discover(args: argparse.Namespace) -> int:
             trust_env=args.trust_env,
             timeout=args.fetch_timeout,
             page_timeout_ms=args.page_timeout_ms,
-            quiet=args.quiet,
+            quiet=(console.verbosity == SILENT),
             networkidle_wait_ms=getattr(args, "networkidle_wait_ms", 5000),
-            progress=_discovery_progress(args),
+            progress=_discovery_progress(args, console),
+            llm_mode=getattr(args, "llm_mode", "conservative") or "conservative",
         ),
         llm=llm if llm.available else None,
     )
@@ -214,29 +317,41 @@ def cmd_discover(args: argparse.Namespace) -> int:
         written = write_discovery_artifacts(disc, args.out)
     payload = disc.public_summary_dict()
     if args.json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        console.out(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
         st = disc.stats
-        print(
+        console.inf(
             f"api_base={disc.spec_bundle.api_base}  endpoints={st.get('fused_endpoints', 0)} "
             f"(browser={st.get('browser_endpoints', 0)}, static={st.get('static_endpoints', 0)})  "
             f"js_runtime={st.get('js_captured_runtime', 0)}  js_total={st.get('js_analyzed_total', 0)}  "
             f"browser={st.get('browser_used')}"
         )
+        c_out = console.stdout_color and console.verbosity != SILENT
         for ep in disc.spec_bundle.endpoints:
             tags = ",".join(ep.tags) if ep.tags else "-"
             fields = ", ".join(p.path for p in ep.parameters[:6])
-            print(f"  {ep.method:<6} {ep.path:<40} [{tags}]  fields={fields or '-'}")
+            method_s = console._paint(f"{ep.method:<6}", CYAN, color=c_out)
+            tags_s = console._paint(f"[{tags}]", GRAY, color=c_out)
+            fields_s = f"fields={fields or '-'}"
+            console.out(f"  {method_s} {ep.path:<40} {tags_s}  {fields_s}")
         for w in disc.warnings:
-            print(f"[warn] {w}", file=sys.stderr)
+            console.warn(w)
         for k, path in written.items():
-            print(f"artifact[{k}]: {path}")
+            console.inf(f"artifact[{k}]: {path}")
     return 0
 
 
 def cmd_plan(args: argparse.Namespace) -> int:
+    console = _make_console(args, json_mode=args.json)
+    console.banner(__version__)
     llm = _make_llm(args)
-    bundle, _, _, workspace, _, _ = _load_discovery_context(args, llm=llm)
+    llm_mode = getattr(args, "llm_mode", "conservative") or "conservative"
+    if llm.available and llm_mode == "explore":
+        console.warn(
+            "llm_mode=explore enabled: ungrounded same-origin hypotheses & expanded budgets active "
+            "(origin lock, canary/redirect lock, anti-cross-talk, and deterministic triage remain ON)"
+        )
+    bundle, _, _, workspace, _, _ = _load_discovery_context(args, llm=llm, console=console)
     plans, warnings, enriched_eps = discover_and_plan_with_workspace(
         bundle.endpoints,
         workspace=workspace,
@@ -244,6 +359,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
         business_hint=getattr(args, "business_hint", "") or "",
         max_candidates=args.max_candidates,
         use_llm=not args.no_llm,
+        llm_mode=llm_mode,
     )
     bundle.endpoints = enriched_eps
     warnings = bundle.warnings + warnings
@@ -252,6 +368,7 @@ def cmd_plan(args: argparse.Namespace) -> int:
         "kind": bundle.kind,
         "source": bundle.source,
         "llm_enabled": llm.available,
+        "llm_mode": llm_mode,
         "plans": [_redacted_plan_dict(p) for p in plans],
         "warnings": warnings,
     }
@@ -259,16 +376,20 @@ def cmd_plan(args: argparse.Namespace) -> int:
         out = Path(args.out)
         out.mkdir(parents=True, exist_ok=True)
         (out / "plans.json").write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(f"plans written: {out / 'plans.json'}", file=sys.stderr)
+        console.inf(f"plans written: {out / 'plans.json'}")
     if args.json:
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        console.out(json.dumps(payload, ensure_ascii=False, indent=2))
     else:
-        print(f"api_base={bundle.api_base or '(unknown, pass --base-url)'}  endpoints={len(bundle.endpoints)}  plans={len(plans)}")
-        _print_plan_summary(plans, warnings)
+        console.inf(
+            f"api_base={bundle.api_base or '(unknown, pass --base-url)'}  "
+            f"endpoints={len(bundle.endpoints)}  plans={len(plans)}"
+        )
+        _print_plan_summary(plans, warnings, console)
     return 0
 
 
 def cmd_config(args: argparse.Namespace) -> int:
+    console = _make_console(args, json_mode=getattr(args, "json", False))
     settings = LLMSettings.from_env(enabled=True)
     try:
         engine_path = str(find_engine_binary(None))
@@ -306,24 +427,38 @@ def cmd_config(args: argparse.Namespace) -> int:
         },
     }
     if getattr(args, "json", False):
-        print(json.dumps(info, ensure_ascii=False, indent=2))
+        console.out(json.dumps(info, ensure_ascii=False, indent=2))
         return 0
-    print(f"morphoob {info['version']}  python {info['python']}  cwd={info['cwd']}")
+    console.header("config", str(info["version"]))
+    console.rule("Environment")
+    c_out = console.stdout_color and console.verbosity != SILENT
+    console.out(f"  python        : {info['python']}")
+    console.out(f"  cwd           : {info['cwd']}")
     eng = info["engine"]
-    print(f"engine: {eng['binary'] or '(not found)'} exists={eng['exists']}")
+    eng_state = (
+        console._paint("found", GREEN, color=c_out)
+        if eng["exists"]
+        else console._paint("missing", YELLOW, color=c_out)
+    )
+    console.out(f"  engine        : {eng['binary'] or '(not found)'} [{eng_state}]")
     llm = info["llm"]
-    print(
-        f"llm: enabled={llm['enabled']} model={llm['model'] or '-'} "
-        f"base_url={llm['base_url'] or '-'} api_key_set={llm['api_key_set']}"
+    llm_key = (
+        console._paint("set", GREEN, color=c_out)
+        if llm["api_key_set"]
+        else console._paint("unset", GRAY, color=c_out)
     )
-    print(f"oob providers: {', '.join(info['oob_providers'])}")
-    print(f"builtin seeds: {', '.join(info['builtin_seed_profiles']) or '-'}")
+    console.out(
+        f"  llm           : enabled={llm['enabled']}  model={llm['model'] or '-'}  "
+        f"base_url={llm['base_url'] or '-'}  api_key={llm_key}"
+    )
+    console.out(f"  oob providers : {', '.join(info['oob_providers'])}")
+    console.out(f"  builtin seeds : {', '.join(info['builtin_seed_profiles']) or '-'}")
     tpl = info["templates"]
-    print(
-        f"templates: dir={tpl['directory']} present={tpl['present']} "
-        f"bundled={tpl['bundled_index_templates']} auto_sync={tpl['auto_sync']}"
+    console.out(
+        f"  templates     : dir={tpl['directory']}  present={tpl['present']}  "
+        f"bundled={tpl['bundled_index_templates']}  auto_sync={tpl['auto_sync']}"
     )
-    print(f"history: {info['history_file']}")
+    console.out(f"  history       : {info['history_file']}")
     return 0
 
 
@@ -368,6 +503,7 @@ def _append_scan_history(
 
 
 def cmd_history(args: argparse.Namespace) -> int:
+    console = _make_console(args, json_mode=getattr(args, "json", False))
     hist = _history_file()
     records: list[dict[str, Any]] = []
     if hist.is_file():
@@ -381,15 +517,19 @@ def cmd_history(args: argparse.Namespace) -> int:
     limit = max(1, int(getattr(args, "limit", 20) or 20))
     records = records[-limit:]
     if getattr(args, "json", False):
-        print(json.dumps(records, ensure_ascii=False, indent=2))
+        console.out(json.dumps(records, ensure_ascii=False, indent=2))
         return 0
+    console.header("history", __version__)
     if not records:
-        print("no scan history yet")
+        console.inf("no scan history yet")
         return 0
+    c_out = console.stdout_color and console.verbosity != SILENT
     for rec in records:
-        print(
+        pos = int(rec.get("positive", 0) or 0)
+        pos_s = console._paint(f"positive={pos:<2}", GREEN if pos > 0 else GRAY, color=c_out)
+        console.out(
             f"{rec.get('timestamp', '-')}  plans={rec.get('plans', 0):<3} "
-            f"positive={rec.get('positive', 0):<2} {rec.get('base_url', '-')}  "
+            f"{pos_s} {rec.get('base_url', '-')}  "
             f"out={rec.get('out_dir', '-')}"
         )
     return 0
@@ -398,6 +538,9 @@ def cmd_history(args: argparse.Namespace) -> int:
 def cmd_scan(args: argparse.Namespace) -> int:
     import time
 
+    json_mode = bool(getattr(args, "json", False))
+    console = _make_console(args, json_mode=json_mode or bool(args.plan_only))
+    console.banner(__version__)
     scan_t0 = time.monotonic()
     llm = _make_llm(args)
     usage_start = (
@@ -406,8 +549,19 @@ def cmd_scan(args: argparse.Namespace) -> int:
         else None
     )
     disc_t0 = time.monotonic()
+    llm_mode = getattr(args, "llm_mode", "conservative") or "conservative"
+    allow_destructive = bool(getattr(args, "allow_destructive_paths", False))
+    if llm.available and llm_mode == "explore":
+        console.warn(
+            "llm_mode=explore enabled: ungrounded same-origin hypotheses & expanded budgets active "
+            "(origin lock, canary/redirect lock, anti-cross-talk, and deterministic triage remain ON)"
+        )
+    if allow_destructive:
+        console.warn(
+            "--allow-destructive-paths enabled: revise_candidate_spec may target logout/delete/pay paths on the authorized origin"
+        )
     bundle, session_headers, js_sources, workspace, auth_wall_detected, auth_wall_reason = _load_discovery_context(
-        args, llm=llm
+        args, llm=llm, console=console
     )
     discovery_ms = int((time.monotonic() - disc_t0) * 1000)
     base_url = (args.base_url or bundle.api_base or "").rstrip("/")
@@ -415,7 +569,11 @@ def cmd_scan(args: argparse.Namespace) -> int:
         raise SystemExit("target base URL is unknown; pass --base-url http://host:port")
     profile_mode = getattr(args, "profile", "quick") or "quick"
     eff_max_cand = max(args.max_candidates, 48) if profile_mode == "thorough" else args.max_candidates
+    if llm_mode == "explore" and profile_mode == "thorough":
+        eff_max_cand = max(eff_max_cand, 64)
     eff_max_steps = max(args.max_agent_steps, 12) if profile_mode == "thorough" else args.max_agent_steps
+    if llm_mode == "explore":
+        eff_max_steps = max(eff_max_steps, 20)
     plan_t0 = time.monotonic()
     plans, warnings, enriched_eps = discover_and_plan_with_workspace(
         bundle.endpoints,
@@ -424,6 +582,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
         business_hint=args.business_hint or "",
         max_candidates=eff_max_cand,
         use_llm=not args.no_llm,
+        llm_mode=llm_mode,
     )
     planning_ms = int((time.monotonic() - plan_t0) * 1000)
     bundle.endpoints = enriched_eps
@@ -440,9 +599,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
         timeout=float(getattr(args, "fetch_timeout", 12.0) or 12.0),
         insecure_tls=args.insecure_tls,
         trust_env=bool(getattr(args, "trust_env", False)),
-        progress=(
-            (lambda msg: print(msg, file=sys.stderr, flush=True)) if not args.quiet else None
-        ),
+        progress=(console.route_log if console.verbosity != SILENT else None),
     )
     warnings.extend(seed_warnings)
     auto_plans: list[Any] = []
@@ -457,9 +614,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
             limit=int(getattr(args, "template_limit", 12) or 12),
             directory=getattr(args, "template_dir", None),
             auto_sync=True,
-            progress=(
-                (lambda msg: print(msg, file=sys.stderr, flush=True)) if not args.quiet else None
-            ),
+            progress=(console.route_log if console.verbosity != SILENT else None),
         )
         warnings.extend(auto_warnings)
         auto_selected = list(auto_meta.get("selected") or [])
@@ -504,7 +659,7 @@ def cmd_scan(args: argparse.Namespace) -> int:
         }
         path = out_dir / "plans.json"
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        console.out(json.dumps(payload, ensure_ascii=False, indent=2))
         return 0
 
     options = ScanOptions(
@@ -517,11 +672,13 @@ def cmd_scan(args: argparse.Namespace) -> int:
         insecure_tls=args.insecure_tls,
         redirect_check=args.redirect_check,
         stack=args.stack,
-        quiet=args.quiet,
+        quiet=(console.verbosity == SILENT),
         adaptive_agent=args.adaptive_agent,
         max_agent_steps=eff_max_steps,
         playbooks_path=args.playbooks,
         read_only=bool(getattr(args, "read_only", False)),
+        llm_mode=llm_mode,
+        allow_destructive_paths=allow_destructive,
     )
 
     managed: ManagedEngine | None = None
@@ -532,19 +689,15 @@ def cmd_scan(args: argparse.Namespace) -> int:
         # Public callback service (dnslog.cn / webhook.site) reachable from the target.
         # There is no Go engine here, so target requests always leave from this machine.
         engine = build_public_oob_client(oob_provider)
-        if args.engine_url and not args.quiet:
-            print(
-                f"[warn] --engine-url is ignored when --oob-provider {oob_provider} is used",
-                file=sys.stderr,
-            )
+        if args.engine_url:
+            console.warn(f"--engine-url is ignored when --oob-provider {oob_provider} is used")
     elif args.engine_url:
         engine = wait_until_engine_ready(args.engine_url)
     else:
         if args.oob_advertise and args.http_listen.strip().endswith(":0"):
-            print(
-                "[warn] --oob-advertise is set while --http-listen uses an ephemeral port (:0); "
-                "pass an explicit port (e.g. --http-listen 0.0.0.0:9091) matching --oob-advertise.",
-                file=sys.stderr,
+            console.warn(
+                "--oob-advertise is set while --http-listen uses an ephemeral port (:0); "
+                "pass an explicit port (e.g. --http-listen 0.0.0.0:9091) matching --oob-advertise."
             )
         managed = ManagedEngine(
             binary=args.engine_bin,
@@ -564,27 +717,40 @@ def cmd_scan(args: argparse.Namespace) -> int:
             deliverer = LocalDeliverer(engine, trust_env=getattr(args, "trust_env", False))
         engine_info["deliver_from"] = deliver_from
         engine_info["oob_provider"] = oob_provider
-        if not args.quiet:
-            if oob_provider != "engine":
-                print(
-                    f"oob provider: {oob_provider}  callback base={engine_info.get('base_url')}"
+        if oob_provider != "engine":
+            console.inf(
+                f"oob provider: {oob_provider}  callback base={engine_info.get('base_url')}"
+            )
+            console.inf(f"delivery: local (this machine)  callbacks/events: {oob_provider}")
+        else:
+            console.inf(
+                f"engine: {engine.control_url}  base_url={engine_info.get('base_url')}  "
+                f"dns={engine_info.get('dns_listen') or 'off'}"
+            )
+            if deliverer is not None:
+                console.inf(
+                    f"delivery: local (this machine)  oob/morph/events: {engine.control_url}"
                 )
-                print(f"delivery: local (this machine)  callbacks/events: {oob_provider}")
             else:
-                print(
-                    f"engine: {engine.control_url}  base_url={engine_info.get('base_url')}  "
-                    f"dns={engine_info.get('dns_listen') or 'off'}"
-                )
-                if deliverer is not None:
-                    print(
-                        f"delivery: local (this machine)  "
-                        f"oob/morph/events: {engine.control_url}"
-                    )
-                else:
-                    print(f"delivery: engine  {engine.control_url}")
-            print(f"target: {base_url}  endpoints={len(bundle.endpoints)}  plans={len(plans)}")
+                console.vrb(f"delivery: engine ({engine.control_url})")
+        if llm.available:
+            mode_tag = f", {llm_mode}" if llm_mode != "conservative" else ""
+            llm_state = console._paint(
+                f"on ({llm.settings.model or 'configured'}{mode_tag})",
+                MAGENTA,
+                color=console.stderr_color,
+            )
+        else:
+            llm_state = console._paint("off", GRAY, color=console.stderr_color)
+        console.inf(
+            f"target: {base_url}  profile={profile_mode}  llm={llm_state}  "
+            f"endpoints={len(bundle.endpoints)}  plans={len(plans)}"
+        )
         orchestrator = Orchestrator(
-            engine, llm if llm.available else None, deliverer=deliverer
+            engine,
+            llm if llm.available else None,
+            deliverer=deliverer,
+            log_fn=console.route_log,
         )
         coordinator = CampaignCoordinator(orchestrator)
         report = coordinator.run(
@@ -638,24 +804,63 @@ def cmd_scan(args: argparse.Namespace) -> int:
         elif args.engine_url or oob_provider != "engine":
             engine.close()
 
-    positive = [f for f in report.findings if f.classification in {"full_read", "redirect_following", "blind_http", "dns_only"}]
-    print("")
-    print("=== MorphOOB summary ===")
-    print(f"plans: {report.total_plans}  positive: {len(positive)}  filtered_callbacks: {report.filtered_callback_count}")
+    if json_mode:
+        console.out(json.dumps(report.model_dump(), ensure_ascii=False, indent=2))
+        return 0
+
+    positive = [
+        f
+        for f in report.findings
+        if f.classification in {"full_read", "redirect_following", "blind_http", "dns_only"}
+    ]
+    if console.verbosity == SILENT:
+        for f in positive:
+            console.out(console.format_finding(f, for_stdout=True))
+        return 0
+
+    console.rule("MorphOOB Summary")
+    pos_text = (
+        console._paint(str(len(positive)), GREEN, color=console.stderr_color)
+        if positive
+        else "0"
+    )
+    console.inf(
+        f"plans={report.total_plans}  positive={pos_text}  "
+        f"filtered_callbacks={report.filtered_callback_count}  warnings={len(report.warnings)}"
+    )
     if report.phase_timings_ms:
-        t_parts = " ".join(f"{k}={v}" for k, v in report.phase_timings_ms.items())
-        print(f"timings_ms: {t_parts}")
+        t_parts = "  ".join(
+            f"{k.removesuffix('_ms')}={format_ms(v)}"
+            for k, v in report.phase_timings_ms.items()
+        )
+        console.inf(f"timings: {t_parts}")
     if report.llm_usage and report.llm_usage.get("calls", 0) > 0:
         u = report.llm_usage
-        print(
-            f"llm_usage: calls={u.get('calls', 0)} prompt={u.get('prompt_tokens', 0)} "
-            f"completion={u.get('completion_tokens', 0)} total={u.get('total_tokens', 0)}"
+        model_label = f"model={report.llm_model}  " if report.llm_model else ""
+        calls_s = console._paint(
+            f"calls={u.get('calls', 0)}", BOLD_MAGENTA, color=console.stderr_color
         )
-    print("counts: " + (" ".join(f"{k}={v}" for k, v in sorted(report.counts.items())) or "none"))
-    for f in report.findings:
-        print(f"  {f.plan.id}  {f.classification:<24} {f.severity:<6} {f.plan.endpoint_id}  field={f.plan.inject.path}  probe={f.probe_id}")
+        toks_s = console._paint(
+            f"total_tokens={u.get('total_tokens', 0)}",
+            BOLD_MAGENTA,
+            color=console.stderr_color,
+        )
+        console.llm(
+            f"{model_label}{calls_s}  {toks_s} "
+            f"(prompt={u.get('prompt_tokens', 0)}, completion={u.get('completion_tokens', 0)})"
+        )
+    counts_str = "  ".join(f"{k}={v}" for k, v in sorted(report.counts.items())) or "none"
+    console.inf(f"counts: {counts_str}")
+    for f in positive:
+        console.out(console.format_finding(f, for_stdout=True))
+    if console.verbosity >= VERBOSE:
+        for f in report.findings:
+            if f not in positive:
+                console.vrb(strip_ansi(console.format_finding(f, for_stdout=False)))
+        for w in report.warnings:
+            console.dbg(f"warning: {w}")
     for label, path in written.items():
-        print(f"report[{label}]: {path}")
+        console.inf(f"report[{label}]: {path}")
     return 0
 
 
@@ -675,6 +880,7 @@ def cmd_mcp(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="morphoob", description="Go dynamic OOB engine + Python closed-loop SSRF audit agents")
     parser.add_argument("--version", action="version", version=f"morphoob {__version__}")
+    _add_output_args(parser, top_level=True)
     sub = parser.add_subparsers(dest="command", required=True)
 
     # discover
@@ -685,7 +891,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_disc.add_argument("--out", default="", help="write surface.json and captured.har to this directory")
     p_disc.add_argument("--json", action="store_true", help="print discovery summary as JSON")
     p_disc.add_argument("--insecure-tls", action="store_true", help="skip TLS verification (lab use)")
-    p_disc.add_argument("--quiet", action="store_true")
+    _add_output_args(p_disc)
     _add_discovery_args(p_disc)
     _add_llm_args(p_disc)
     p_disc.set_defaults(func=cmd_discover)
@@ -702,6 +908,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_plan.add_argument("--out", default="", help="write plans.json to this directory")
     p_plan.add_argument("--json", action="store_true", help="print JSON instead of a human summary")
     p_plan.add_argument("--insecure-tls", action="store_true", help="skip TLS verification (lab use)")
+    _add_output_args(p_plan)
     _add_discovery_args(p_plan)
     _add_llm_args(p_plan)
     p_plan.set_defaults(func=cmd_plan)
@@ -754,7 +961,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("--max-duration", type=float, default=0.0, help="overall scan wall-clock timeout in seconds (0 uses profile default: 180s quick / 900s thorough)")
     p_scan.add_argument("--max-repair-rounds", type=int, default=2, help="max error-driven repair retries per plan (deterministic mode)")
     p_scan.add_argument("--adaptive-agent", action=argparse.BooleanOptionalAction, default=True, help="enable Agent-First bidirectional ReAct investigation when LLM is available")
-    p_scan.add_argument("--max-agent-steps", type=int, default=6, help="max bidirectional ReAct steps per plan (1-20)")
+    p_scan.add_argument("--max-agent-steps", type=int, default=6, help="max bidirectional ReAct steps per plan (1-20 conservative / 1-60 explore)")
+    p_scan.add_argument(
+        "--allow-destructive-paths",
+        action="store_true",
+        help="allow revise_candidate_spec to target logout/delete/pay paths on the authorized origin (lab/staging use only)",
+    )
     p_scan.add_argument("--playbooks", default=None, help="optional custom YAML/JSON scenario playbook file")
     p_scan.add_argument("--callback-wait", type=float, default=3.0, help="seconds to wait for callbacks before triage")
     p_scan.add_argument("--timeout-ms", type=int, default=8000, help="per-request timeout used by the deliverer (Go engine or --deliver-from local)")
@@ -773,8 +985,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_scan.add_argument("--insecure-tls", action="store_true", help="skip TLS verification when talking to the target (lab use)")
     p_scan.add_argument("--stack", choices=["auto", "python", "node", "go", "java"], default="auto", help="remediation snippet stack")
     p_scan.add_argument("--plan-only", action="store_true", help="stop after planning and write out/plans.json")
-    p_scan.add_argument("--quiet", action="store_true")
+    p_scan.add_argument("--json", action="store_true", help="print full ScanReport JSON to stdout (suppresses banner and progress logs)")
     p_scan.add_argument("--format", action="append", choices=["json", "md", "html", "sarif"], default=None, help="report formats (default: all)")
+    _add_output_args(p_scan)
     _add_discovery_args(p_scan)
     engine_group = p_scan.add_argument_group("engine")
     engine_group.add_argument("--engine-bin", default=None, help="path to morphoobd executable")
@@ -807,12 +1020,14 @@ def build_parser() -> argparse.ArgumentParser:
     # effective configuration (secrets masked)
     p_cfg = sub.add_parser("config", help="show effective local configuration (secrets masked)")
     p_cfg.add_argument("--json", action="store_true")
+    _add_output_args(p_cfg)
     p_cfg.set_defaults(func=cmd_config)
 
     # scan history (operational metadata only; never fed to the planner)
     p_hist = sub.add_parser("history", help="list recent scan summaries from out/scan-history.jsonl")
     p_hist.add_argument("--limit", type=int, default=20)
     p_hist.add_argument("--json", action="store_true")
+    _add_output_args(p_hist)
     p_hist.set_defaults(func=cmd_history)
 
     # engine passthrough
@@ -860,9 +1075,9 @@ def main(argv: list[str] | None = None) -> int:
         try:
             return _run_engine_passthrough(raw[1:])
         except Exception as exc:
-            if os.getenv("MORPHOOB_DEBUG", "").strip().lower() in {"1", "true", "yes"}:
+            if env_debug_enabled():
                 raise
-            print(f"morphoob: error: {exc}", file=sys.stderr)
+            Console(show_banner=False).error(str(exc))
             return 1
     parser = build_parser()
     args = parser.parse_args(raw)
@@ -871,9 +1086,10 @@ def main(argv: list[str] | None = None) -> int:
     except SystemExit:
         raise
     except Exception as exc:  # clean CLI error instead of a traceback
-        if os.getenv("MORPHOOB_DEBUG", "").strip().lower() in {"1", "true", "yes"}:
+        if _is_debug(args):
             raise
-        print(f"morphoob: error: {exc}", file=sys.stderr)
+        err_console = _make_console(args, json_mode=True)
+        err_console.error(str(exc))
         return 1
 
 

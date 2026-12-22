@@ -12,8 +12,8 @@ Dynamic out-of-band (OOB) SSRF audit toolkit: a zero-dependency Go OOB engine pa
 - **Discovery & Workspace**: Playwright CDP capture (APIs + lazy JS), static JS/HTML/`<form>`/`$.ajax` extraction, OpenAPI/Swagger, HAR replay, and locale-noise filtering.
 - **Adaptive verification**: Supports `query`, `JSON`, `form`, `header`, raw XML/SOAP seeds, two-step `save -> trigger` chains, optional bounded LLM ReAct investigation, and deterministic `triage` (`full_read` / `redirect_following` / `blind_http` / `dns_only`).
 - **Fake-callback filtering**: Scores User-Agent, latency, method, and source signals; filtered events are preserved separately.
-- **Safety defaults**: Same-origin locks, no target `3xx` following, header redaction, `--read-only`, `--action-policy safe|deferred`, `--llm-max-calls`, and no hidden telemetry.
-- **Outputs & integration**: JSON, Markdown, escaped HTML, SARIF 2.1.0, and an 8-tool MCP server (`morphoob mcp`).
+- **Safety defaults**: Same-origin locks, no target `3xx` following, header redaction, `--read-only`, `--action-policy safe|deferred`, `--llm-max-calls`, `--llm-mode conservative|explore` (default `conservative`; optional `--allow-destructive-paths` opt-in), and no hidden telemetry.
+- **Outputs & integration**: Subfinder-style ASCII banner & leveled CLI (`-s/-q`, `-v`, `-vv/--debug`, `-nc`, `-nb`, `scan --json`) with `[LLM]`/`[AGT]` highlighting, JSON / Markdown / escaped HTML / SARIF 2.1.0 reports, and an 8-tool MCP server (`morphoob mcp`).
 
 > Note: MorphOOB focuses strictly on SSRF / outbound-callback verification. It is not a generic CVE scanner or a full nuclei engine (the bundled `nuclei_ssrf_index.json.gz` stores 403 metadata entries only, pinned to a fixed upstream commit).
 
@@ -92,6 +92,11 @@ make bench   # Offline loopback benchmark
 - [docs/CONTROL_API_EN.md](docs/CONTROL_API_EN.md) · [docs/CONTROL_API.md](docs/CONTROL_API.md) — Go engine REST API (EN / ZH)
 - [SECURITY.md](SECURITY.md) — Scope, data flow, and safety guardrails
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md)
+
+## Contributors
+
+- **zhang-sudo404** — Creator & maintainer
+- **Gemini** — AI engineering contributor (CLI output layer, `explore` mode, tests, and documentation)
 
 ## License
 

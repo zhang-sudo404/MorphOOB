@@ -1280,45 +1280,66 @@ def _llm_extract_js_endpoints(
     base_url: str,
     llm: LLMClient | None,
     notify: Callable[[str], None],
+    llm_mode: str = "conservative",
 ) -> list[ApiEndpoint]:
     if llm is None or not llm.available or not analyzed_sources:
         return []
-    snippets = _collect_llm_js_snippets(analyzed_sources)
+    explore = (llm_mode or "conservative").strip().lower() == "explore"
+    snippets = _collect_llm_js_snippets(
+        analyzed_sources,
+        max_snippets=80 if explore else 28,
+        max_total_chars=52000 if explore else 18000,
+    )
     if not snippets:
         return []
 
-    # Split large app-bundle slice sets into at most 2 focused batches, repeating
-    # Tier 0 base-prefix declarations in batch 2 so variable prefixes still resolve.
+    # In conservative mode keep at most 2 focused batches; in explore mode scan
+    # up to 8 batches so large minified/obfuscated bundles are not silently truncated.
     base_snips = [s for s in snippets if s.get("tier") == "base"]
     other_snips = [s for s in snippets if s.get("tier") != "base"]
     batches: list[list[dict[str, str]]] = []
     batch_size = 16
     if len(snippets) <= batch_size:
         batches.append(snippets)
-    else:
+    elif not explore:
         first_other = max(1, batch_size - len(base_snips))
         batches.append(base_snips + other_snips[:first_other])
         rest = other_snips[first_other : first_other + first_other]
         if rest:
             batches.append(base_snips + rest)
+    else:
+        chunk_other = max(1, batch_size - len(base_snips))
+        for start in range(0, len(other_snips), chunk_other):
+            batches.append(base_snips + other_snips[start : start + chunk_other])
+            if len(batches) >= 8:
+                break
 
-    notify(f"[static] llm js-review start: snippets={len(snippets)} batches={len(batches)}")
+    notify(f"[static] llm js-review start: snippets={len(snippets)} batches={len(batches)} mode={'explore' if explore else 'conservative'}")
     out: list[ApiEndpoint] = []
     seen: set[tuple[str, str]] = set()
+    sys_prompt = JS_STATIC_LLM_SYSTEM
+    if explore:
+        sys_prompt = (
+            JS_STATIC_LLM_SYSTEM
+            + "\n\n【explore 模式】可对混淆、Base64/Unicode 编码或字符串拼接的 URL 做还原推理，"
+            "也可补充基于当前产品特征推断出的同源隐藏端点（仅限同源路径），并在 reason 中注明依据（如 decoded/inferred）。"
+        )
+    ep_cap = 80 if explore else 30
+    llm_max_tok = 4000 if explore else 2400
 
     for batch_idx, batch in enumerate(batches, start=1):
         snippet_blob = "\n".join(s["snippet"] for s in batch).lower()
         payload_snips = [{"file": s["file"], "snippet": s["snippet"]} for s in batch]
         data = llm.chat_json(
-            JS_STATIC_LLM_SYSTEM,
+            sys_prompt,
             json.dumps({"base_url": base_url, "batch": batch_idx, "snippets": payload_snips}, ensure_ascii=False),
-            max_tokens=2400,
+            max_tokens=llm_max_tok,
         )
         if not isinstance(data, dict) or not isinstance(data.get("endpoints"), list):
             if batch_idx == 1 and len(batches) == 1:
                 notify("[static] llm js-review: no structured endpoints returned")
             continue
-        for raw in data["endpoints"][:30]:
+        for raw in data["endpoints"][:ep_cap]:
             if not isinstance(raw, dict):
                 continue
             method = str(raw.get("method") or "POST").strip().upper()
@@ -1327,9 +1348,12 @@ def _llm_extract_js_endpoints(
             norm_path = _normalize_discovered_path(str(raw.get("path") or ""), base_url)
             if not norm_path:
                 continue
-            if not _is_path_grounded_in_snippets(norm_path, snippet_blob):
-                notify(f"[static] llm js-review dropped ungrounded path {norm_path}")
-                continue
+            grounded = _is_path_grounded_in_snippets(norm_path, snippet_blob)
+            if not grounded:
+                if not explore:
+                    notify(f"[static] llm js-review dropped ungrounded path {norm_path}")
+                    continue
+                notify(f"[static] llm js-review kept hypothesis path {norm_path}")
             key = (method, norm_path)
             if key in seen:
                 continue
@@ -1370,18 +1394,21 @@ def _llm_extract_js_endpoints(
                         )
                     )
             reason = str(raw.get("reason") or "LLM extracted from JS bundle")[:200]
+            tags = ["discovered:static_js", "discovered:static_js_llm"]
+            if not grounded:
+                tags.append("discovered:llm_hypothesis")
             out.append(
                 ApiEndpoint(
                     id=f"{method} {norm_path}",
                     method=method,
                     path=norm_path,
-                    summary=f"LLM JS review: {reason}",
+                    summary=f"LLM JS review{' (hypothesis)' if not grounded else ''}: {reason}",
                     description=reason,
                     parameters=params,
                     request_content_type=req_ct,
                     body_skeleton=body_skeleton if body_skeleton else None,
                     query_example=query_example,
-                    tags=["discovered:static_js", "discovered:static_js_llm"],
+                    tags=tags,
                 )
             )
     notify(f"[static] llm js-review done: endpoints={len(out)}")
@@ -1403,6 +1430,7 @@ def run_static_discovery(
     max_js_bytes: int = 2 * 1024 * 1024,
     llm: LLMClient | None = None,
     progress: Callable[[str], None] | None = None,
+    llm_mode: str = "conservative",
 ) -> StaticDiscoveryResult:
     """Run authenticated same-origin OpenAPI, GraphQL, HTML and JS chunk discovery."""
     result = StaticDiscoveryResult()
@@ -1758,7 +1786,7 @@ def run_static_discovery(
     # (including inline HTML scripts collected above).
     analyzed_sources.extend(inline_sources)
     llm_eps = _llm_extract_js_endpoints(
-        analyzed_sources, base_url=base, llm=llm, notify=notify
+        analyzed_sources, base_url=base, llm=llm, notify=notify, llm_mode=llm_mode
     )
     if llm_eps:
         result.endpoints.extend(llm_eps)

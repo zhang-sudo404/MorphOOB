@@ -10,7 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlencode, urlsplit
 
 from .engine import EngineClient, EngineError, EngineUnavailableError, build_probe_url
@@ -89,6 +89,8 @@ class ScanOptions:
     max_agent_steps: int = 6
     playbooks_path: str | None = None
     read_only: bool = False
+    llm_mode: str = "conservative"
+    allow_destructive_paths: bool = False
 
 
 def _has_header_ci(headers: dict[str, str], name: str) -> bool:
@@ -124,6 +126,7 @@ class Orchestrator:
         *,
         playbooks: PlaybookRegistry | None = None,
         deliverer: Any | None = None,
+        log_fn: Callable[[str], None] | None = None,
     ):
         self.engine = engine
         # Anything exposing ``deliver_one(req) -> dict``: EngineClient (default,
@@ -132,6 +135,7 @@ class Orchestrator:
         self.llm = llm
         self.repair_agent = RepairAgent(llm)
         self.playbooks = playbooks or PlaybookRegistry()
+        self._log_fn = log_fn
         self._log_lock = threading.Lock()
         # Shared cooperative cancellation (Ctrl+C) + sticky engine-loss flag.
         self.cancel_event = threading.Event()
@@ -142,7 +146,10 @@ class Orchestrator:
         if quiet:
             return
         with self._log_lock:
-            print(message, flush=True)
+            if self._log_fn is not None:
+                self._log_fn(message)
+            else:
+                print(message, flush=True)
 
     # -- request construction --------------------------------------------
     def _build_request(
@@ -557,6 +564,8 @@ class Orchestrator:
                     log_fn=lambda msg: self._log(msg, options.quiet),
                     cancel_event=self.cancel_event,
                     read_only=options.read_only,
+                    llm_mode=options.llm_mode,
+                    allow_destructive_paths=options.allow_destructive_paths,
                 )
                 profile = inv.profile
                 suffix = inv.suffix
@@ -610,6 +619,7 @@ class Orchestrator:
                     suffix=suffix,
                     probe_url=build_probe_url(oob_base, probe_id, apply_url_suffix(suffix), redirect=False),
                     round_no=repairs + 1,
+                    llm_mode=options.llm_mode,
                 )
                 if decision is None or decision.give_up or not decision.has_changes():
                     if decision is not None and decision.reason:

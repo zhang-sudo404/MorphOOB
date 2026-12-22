@@ -238,6 +238,7 @@ class ScanReport(BaseModel):
     business_hint: str = ""
     llm_enabled: bool = False
     llm_model: str = ""
+    llm_mode: str = "conservative"
     adaptive_agent_enabled: bool = False
     total_plans: int = 0
     counts: dict[str, int] = Field(default_factory=dict)

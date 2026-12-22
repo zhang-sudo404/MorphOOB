@@ -95,10 +95,11 @@ class CampaignCoordinator:
         profile = (opts.profile or "quick").strip().lower()
         if profile not in {"quick", "thorough"}:
             profile = "quick"
+        explore = (scan_opts.llm_mode or "conservative").strip().lower() == "explore"
         if profile == "thorough":
-            max_waves = 3
-            max_cand = max(int(opts.max_candidates or 24), 48)
-            default_dur = 900.0
+            max_waves = 4 if explore else 3
+            max_cand = max(int(opts.max_candidates or 24), 64 if explore else 48)
+            default_dur = 1800.0 if explore else 900.0
             eff_scan = ScanOptions(
                 base_url=scan_opts.base_url,
                 extra_headers=dict(scan_opts.extra_headers),
@@ -111,15 +112,17 @@ class CampaignCoordinator:
                 stack=scan_opts.stack,
                 quiet=scan_opts.quiet,
                 adaptive_agent=scan_opts.adaptive_agent,
-                max_agent_steps=max(scan_opts.max_agent_steps, 12),
+                max_agent_steps=max(scan_opts.max_agent_steps, 20 if explore else 12),
                 playbooks_path=scan_opts.playbooks_path,
                 read_only=scan_opts.read_only,
+                llm_mode=scan_opts.llm_mode,
+                allow_destructive_paths=scan_opts.allow_destructive_paths,
             )
         else:
             # Allow 1 global backtracking repair wave even in quick mode when Wave 1 fails 404/405.
-            max_waves = 2
+            max_waves = 3 if explore else 2
             max_cand = max(1, int(opts.max_candidates or 24))
-            default_dur = 180.0
+            default_dur = 900.0 if explore else 180.0
             eff_scan = scan_opts
         budget_s = opts.max_duration_s if opts.max_duration_s != 0 else default_dur
         return profile, max_waves, max_cand, budget_s, eff_scan
@@ -222,7 +225,15 @@ class CampaignCoordinator:
                 return True
             return (time.monotonic() - t0) < budget_s
 
-        current_queue: list[CarrierPlan] = list(plans)
+        # Wave isolation: grounded plans always run ahead of LLM hypothesis plans
+        # so speculative ungrounded paths never crowd out source-backed endpoints.
+        grounded_initial = [p for p in plans if p.source != "llm_hypothesis"]
+        deferred_hypotheses = [p for p in plans if p.source == "llm_hypothesis"]
+        if grounded_initial:
+            current_queue: list[CarrierPlan] = list(grounded_initial)
+        else:
+            current_queue = list(deferred_hypotheses)
+            deferred_hypotheses = []
         # If planning produced 0 candidates yet workspace exists & LLM available in thorough mode,
         # give the workspace planner one deep mining opportunity before giving up.
         if (
@@ -240,7 +251,8 @@ class CampaignCoordinator:
                 business_hint=coord_options.business_hint,
                 max_candidates=max_cand,
                 use_llm=True,
-                max_tool_turns=10,
+                max_tool_turns=20 if eff_scan.llm_mode == "explore" else 10,
+                llm_mode=eff_scan.llm_mode,
             )
             warnings.extend(deep_warn)
             current_queue = deep_plans
@@ -390,6 +402,15 @@ class CampaignCoordinator:
                         eff_scan.quiet,
                     )
 
+            # 2b. Queue deferred LLM hypothesis plans after Wave 1 grounded pass finishes.
+            if deferred_hypotheses and within_time():
+                next_queue.extend(deferred_hypotheses)
+                self.orchestrator._log(
+                    f"[coordinator] queuing {len(deferred_hypotheses)} LLM hypothesis plan(s) after grounded wave {wave_no}",
+                    eff_scan.quiet,
+                )
+                deferred_hypotheses = []
+
             # 3. Thorough mode: expand secondary coverage using workspace planner when justified.
             if profile == "thorough" and (len(next_queue) == 0 or pos_count == 0):
                 more_heur = heuristic_plans(work_eps)
@@ -421,7 +442,8 @@ class CampaignCoordinator:
                         ).strip(),
                         max_candidates=max_cand,
                         use_llm=True,
-                        max_tool_turns=8,
+                        max_tool_turns=20 if eff_scan.llm_mode == "explore" else 8,
+                        llm_mode=eff_scan.llm_mode,
                     )
                     warnings.extend(llm_w)
                     for lp in llm_extra:
@@ -476,6 +498,7 @@ class CampaignCoordinator:
 
         eng_meta = dict(coord_options.engine_info or {})
         eng_meta["profile"] = profile
+        eng_meta["llm_mode"] = eff_scan.llm_mode
         eng_meta["campaign_waves"] = wave_summaries
         eng_meta["elapsed_s"] = round(total_ms / 1000.0, 2)
 
@@ -490,6 +513,7 @@ class CampaignCoordinator:
                 if self.orchestrator.llm and self.orchestrator.llm.available
                 else ""
             ),
+            llm_mode=eff_scan.llm_mode,
             adaptive_agent_enabled=bool(
                 self.orchestrator.llm and self.orchestrator.llm.available and eff_scan.adaptive_agent
             ),

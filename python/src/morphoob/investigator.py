@@ -453,13 +453,20 @@ class BidirectionalInvestigator:
         log_fn: Callable[[str], None] | None = None,
         cancel_event: Any | None = None,
         read_only: bool = False,
+        llm_mode: str = "conservative",
+        allow_destructive_paths: bool = False,
     ) -> InvestigationResult:
+        explore = (llm_mode or "conservative").strip().lower() == "explore"
+        max_revisions = 12 if explore else 2
+        step_cap = 60 if explore else 20
+        inv_max_tokens = 3200 if explore else 1600
+        resp_body_cap = 4000 if explore else 1500
         cur_profile = profile.model_copy(deep=True)
         cur_suffix = apply_url_suffix(suffix)
         active_plan = plan.model_copy(deep=True)
         revisions_used = 0
         revised_once = False
-        budget = max(1, min(int(max_steps or 6), 20))
+        budget = max(1, min(int(max_steps or (20 if explore else 6)), step_cap))
         trace: list[AgentTraceStep] = []
         redirect_tested = False
         last_request_ok = False
@@ -537,7 +544,7 @@ class BidirectionalInvestigator:
                     "status": a.status,
                     "error": a.error,
                     "response_headers": redact_headers(a.response_headers),
-                    "response_body": truncate(a.response_body, 1500),
+                    "response_body": truncate(a.response_body, resp_body_cap),
                 }
                 for a in attempts[-3:]
             ],
@@ -555,8 +562,16 @@ class BidirectionalInvestigator:
         if initial_encoding_hint:
             context_payload["initial_encoding_hint"] = initial_encoding_hint
 
+        sys_prompt = INVESTIGATOR_SYSTEM
+        if explore:
+            sys_prompt = (
+                INVESTIGATOR_SYSTEM
+                + f"\n\n【explore 模式】已放宽软限制：revise_candidate_spec 最多 {max_revisions} 次，"
+                "不强制要求路径/字段已以字面形式出现在工作区源码中（可提出解混淆、动态拼接或产品经验推断的同源路径与隐藏参数，并在 reason 中注明依据）。"
+                "硬边界保持不变：严禁越出授权 base_url 原点、严禁手写外部回调地址、严禁把 $CANARY_URL 塞进与当前计划无关的其他端点、最终分级仍由确定性规则裁决。"
+            )
         messages: list[dict[str, str]] = [
-            {"role": "system", "content": INVESTIGATOR_SYSTEM},
+            {"role": "system", "content": sys_prompt},
             {"role": "user", "content": json.dumps(context_payload, ensure_ascii=False)},
         ]
 
@@ -600,7 +615,7 @@ class BidirectionalInvestigator:
                     )
                     raise last_health_exc
 
-            action = _call_llm_messages(self.llm, messages, max_tokens=1600)
+            action = _call_llm_messages(self.llm, messages, max_tokens=inv_max_tokens)
             if not isinstance(action, dict):
                 trace.append(
                     AgentTraceStep(
@@ -1048,9 +1063,11 @@ class BidirectionalInvestigator:
                                 break
 
             elif tool == "revise_candidate_spec":
-                if revisions_used >= 2:
+                if revisions_used >= max_revisions:
                     ok = False
-                    obs_dict = {"error": "revise_candidate_spec limit reached (max 2 revisions per plan)"}
+                    obs_dict = {
+                        "error": f"revise_candidate_spec limit reached (max {max_revisions} revisions per plan)"
+                    }
                     safe_args = {}
                 else:
                     inj_idx = max(0, min(active_plan.inject.step_index, len(active_plan.steps) - 1))
@@ -1087,7 +1104,7 @@ class BidirectionalInvestigator:
                         if not norm_path:
                             ok = False
                             obs_dict = {"error": f"out-of-scope or invalid target path {rev_raw_path!r}"}
-                        elif _DESTRUCTIVE_REVISE_PATH_RE.search(norm_path):
+                        elif (not allow_destructive_paths) and _DESTRUCTIVE_REVISE_PATH_RE.search(norm_path):
                             ok = False
                             obs_dict = {"error": f"destructive/logout path rejected by safety guardrail: {norm_path!r}"}
                         else:
@@ -1115,7 +1132,8 @@ class BidirectionalInvestigator:
                                 top_field in known_fields
                                 or (ws is not None and ws.contains_text(top_field))
                             )
-                            if not path_grounded:
+                            is_ungrounded = (not path_grounded) or (not field_grounded)
+                            if not path_grounded and not explore:
                                 ok = False
                                 obs_dict = {
                                     "error": (
@@ -1123,7 +1141,7 @@ class BidirectionalInvestigator:
                                         "workspace HTML/JS assets or surface endpoints; inspect source first."
                                     )
                                 }
-                            elif not field_grounded:
+                            elif not field_grounded and not explore:
                                 ok = False
                                 obs_dict = {
                                     "error": (
@@ -1150,10 +1168,16 @@ class BidirectionalInvestigator:
                                 active_plan.inject.location = rev_loc  # type: ignore[assignment]
                                 active_plan.inject.path = rev_field
                                 active_plan.endpoint_id = f"{rev_method} {norm_path}"
-                                active_plan.reason = f"{active_plan.reason} [revised: {rev_reason}]"
+                                if is_ungrounded:
+                                    active_plan.source = "llm_hypothesis"
+                                active_plan.reason = (
+                                    f"{active_plan.reason} "
+                                    f"[{'hypothesis ' if is_ungrounded else ''}revised: {rev_reason}]"
+                                )
                                 obs_dict = {
                                     "revised": True,
-                                    "revisions_remaining": 2 - revisions_used,
+                                    "ungrounded": is_ungrounded,
+                                    "revisions_remaining": max_revisions - revisions_used,
                                     "endpoint_id": active_plan.endpoint_id,
                                     "method": cur_step.method,
                                     "path": cur_step.path,
@@ -1172,8 +1196,9 @@ class BidirectionalInvestigator:
 
             elif tool == "search_js_context":
                 q = str(args.get("query") or "").strip()
+                max_js_lim = 20 if explore else 5
                 try:
-                    lim = max(1, min(int(args.get("limit") or 3), 5))
+                    lim = max(1, min(int(args.get("limit") or 3), max_js_lim))
                 except (TypeError, ValueError):
                     lim = 3
                 if not q:
@@ -1191,8 +1216,9 @@ class BidirectionalInvestigator:
 
             elif tool == "lookup_surface_endpoints":
                 kw = str(args.get("keyword") or "").strip().lower()
+                max_ep_lim = 60 if explore else 20
                 try:
-                    lim = max(1, min(int(args.get("limit") or 8), 20))
+                    lim = max(1, min(int(args.get("limit") or 8), max_ep_lim))
                 except (TypeError, ValueError):
                     lim = 8
                 matches = []

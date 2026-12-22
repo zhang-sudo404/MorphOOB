@@ -151,6 +151,7 @@ class BrowserDiscoveryOptions:
     quiet: bool = False
     interactive_wait_fn: Callable[[], None] | None = None
     progress: Callable[[str], None] | None = None
+    llm_mode: str = "conservative"  # conservative | explore
 
 
 @dataclass
@@ -785,13 +786,19 @@ def run_browser_discovery(
                 # Decide next browser action (LLM if available, else deterministic heuristic).
                 if llm is not None and llm.available:
                     spa_routes = _extract_spa_routes_from_js(result.captured_js, spa_route_cache)
+                    explore_mode = (options.llm_mode or "conservative").strip().lower() == "explore"
+                    recent_lim = 20 if explore_mode else 8
+                    api_lim = 40 if explore_mode else 15
+                    nav_max_tokens = 1200 if explore_mode else 600
+                    visited_lim = 50 if explore_mode else 20
+                    text_lim = 1200 if explore_mode else 500
                     prompt_state: dict[str, Any] = {
                         "step": step_no,
                         "remaining_steps": budget - step_no,
                         "url": snapshot["url"],
                         "title": snapshot["title"],
-                        "page_text": snapshot["text"][:500],
-                        "visited_urls": result.visited_urls[-20:],
+                        "page_text": snapshot["text"][:text_lim],
+                        "visited_urls": result.visited_urls[-visited_lim:],
                         "failed_urls": sorted(failed_nav_urls)[-20:],
                         "recent_actions": [
                             {
@@ -800,7 +807,7 @@ def run_browser_discovery(
                                 "ok": t.ok,
                                 "note": truncate(t.note, 140),
                             }
-                            for t in result.trace[-8:]
+                            for t in result.trace[-recent_lim:]
                         ],
                         "document_statuses": {
                             k: v for k, v in list(result.document_statuses.items())[-6:]
@@ -823,7 +830,7 @@ def run_browser_discovery(
                         "already_clicked_count": len(clicked_sigs),
                         "captured_api_endpoints": [
                             f"{e['request']['method']} {urlsplit(e['request']['url']).path}"
-                            for e in raw_har_entries[-15:]
+                            for e in raw_har_entries[-api_lim:]
                         ],
                         "captured_js_count": len(result.captured_js),
                     }
@@ -837,7 +844,7 @@ def run_browser_discovery(
                     decision = llm.chat_json(
                         BROWSER_NAV_SYSTEM,
                         json.dumps(prompt_state, ensure_ascii=False),
-                        max_tokens=600,
+                        max_tokens=nav_max_tokens,
                     )
                     if not isinstance(decision, dict):
                         decision = _heuristic_choose_action(

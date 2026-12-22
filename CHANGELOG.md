@@ -2,6 +2,13 @@
 
 All notable changes to MorphOOB are documented in this file. The project follows Semantic Versioning (`0.x` while interfaces evolve).
 
+## [Unreleased]
+
+### Added
+- **Zero-dependency CLI UX (`console.py`)**: Pure-ASCII `subfinder`-style logo banner, Windows CMD/PowerShell 5.1 VT color support with `NO_COLOR`/TTY fallback, 4-level verbosity (`-s/-q`, normal, `-v`, `-vv/--debug`), `-nc`/`-nb` flags, `stdout`/`stderr` separation, `scan --json`, and distinct `[LLM]` / `[AGT]` highlighting.
+- **LLM exploration mode (`--llm-mode conservative|explore`)**: Lifts soft LLM caps (JS snippet batches, workspace preview/tool turns, ungrounded same-origin hypotheses tagged `llm_hypothesis` and deferred to Wave 2+, expanded revision/step/token budgets, and optional `--allow-destructive-paths` opt-in) while keeping origin lock, canary/redirect lock, anti-cross-talk, and deterministic triage unchanged.
+- **Contributors**: Listed `Gemini` alongside `zhang-sudo404` in `README.md` and `README_ZH.md`.
+
 ## [0.1.0] - 2026-12-20
 
 ### Added

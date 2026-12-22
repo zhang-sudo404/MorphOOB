@@ -866,11 +866,14 @@ def _merge_workspace_discovered_endpoints(
     endpoints: list[ApiEndpoint],
     workspace: Any,
     warnings: list[str],
+    allow_ungrounded: bool = False,
 ) -> None:
     if not isinstance(raw_items, list) or workspace is None:
         return
     known_paths = {ep.path for ep in endpoints}
-    for raw in raw_items[:25]:
+    item_cap = 80 if allow_ungrounded else 25
+    field_cap = 40 if allow_ungrounded else 15
+    for raw in raw_items[:item_cap]:
         if not isinstance(raw, dict):
             continue
         method = str(raw.get("method") or "POST").strip().upper()
@@ -881,7 +884,8 @@ def _merge_workspace_discovered_endpoints(
         if not norm_path:
             warnings.append(f"Workspace planner proposed invalid/off-origin path {raw_path!r}; skipped")
             continue
-        if not _path_is_grounded_in_workspace(norm_path, workspace, known_paths):
+        path_grounded = _path_is_grounded_in_workspace(norm_path, workspace, known_paths)
+        if not path_grounded and not allow_ungrounded:
             warnings.append(f"Workspace planner ungrounded path {norm_path!r}; skipped")
             continue
 
@@ -901,7 +905,7 @@ def _merge_workspace_discovered_endpoints(
         headers_example: dict[str, str] = {}
         seen_p: set[tuple[str, str]] = set()
         if isinstance(raw_fields, list):
-            for f in raw_fields[:15]:
+            for f in raw_fields[:field_cap]:
                 if isinstance(f, str):
                     fname = _normalize_field_path(f)
                     floc = "query" if method in {"GET", "HEAD"} else (
@@ -924,7 +928,7 @@ def _merge_workspace_discovered_endpoints(
                     continue
                 if floc not in {"query", "header", "body_json", "body_form"}:
                     continue
-                if not _field_is_grounded_in_workspace(fname, workspace):
+                if not _field_is_grounded_in_workspace(fname, workspace) and not allow_ungrounded:
                     continue
                 pkey = (floc, fname)
                 if pkey in seen_p:
@@ -975,18 +979,21 @@ def _merge_workspace_discovered_endpoints(
         else:
             if not parsed_params and method in {"POST", "PUT", "PATCH"}:
                 continue
+            new_tags = ["discovered:static_js", "discovered:workspace_llm"]
+            if not path_grounded:
+                new_tags.append("discovered:llm_hypothesis")
             new_ep = ApiEndpoint(
                 id=eid,
                 method=method,
                 path=norm_path,
-                summary="Recovered via Workspace Planner inspection",
+                summary="Recovered via Workspace Planner inspection" + (" (hypothesis)" if not path_grounded else ""),
                 description="Recovered via LLM workspace inspection",
                 parameters=parsed_params,
                 request_content_type=req_ct,
                 body_skeleton=body_skeleton if body_skeleton else None,
                 query_example=query_example,
                 headers_example=headers_example,
-                tags=["discovered:static_js", "discovered:workspace_llm"],
+                tags=new_tags,
             )
             by_id[eid] = new_ep
             endpoints.append(new_ep)
@@ -999,11 +1006,13 @@ def _validate_raw_llm_plans(
     by_id: dict[str, ApiEndpoint],
     warnings: list[str],
     workspace: Any | None = None,
+    allow_ungrounded: bool = False,
 ) -> list[CarrierPlan]:
     if not isinstance(raw_plans, list):
         return []
     out: list[CarrierPlan] = []
-    for raw in raw_plans[:40]:
+    plan_cap = 100 if allow_ungrounded else 40
+    for raw in raw_plans[:plan_cap]:
         if not isinstance(raw, dict):
             continue
         eid = str(raw.get("endpoint_id") or "")
@@ -1049,22 +1058,30 @@ def _validate_raw_llm_plans(
             or (loc == "json" and (p.location == "body_json" or (override_ct and p.location == "body_form")))
             or (loc == "form" and (p.location == "body_form" or (override_ct and p.location == "body_json")))
         }
+        is_hypothesis_ep = "discovered:llm_hypothesis" in ep.tags
+        is_hypothesis_field = False
         if path not in allowed_paths:
             # Workspace grounding fallback: if endpoint came from JS/workspace and field exists
             # literally in workspace sources, materialize it cleanly onto the endpoint spec.
-            if (
+            ws_grounded_field = (
                 workspace is not None
                 and _FIELD_PATH_RE.match(path)
                 and _field_is_grounded_in_workspace(path, workspace)
-            ):
+            )
+            if ws_grounded_field or (allow_ungrounded and _FIELD_PATH_RE.match(path)):
                 p_loc = {"json": "body_json", "form": "body_form"}.get(loc, loc)
+                is_hypothesis_field = not ws_grounded_field
                 ep.parameters.append(
                     ParamSpec(
                         name=path.split(".")[-1],
                         location=p_loc,  # type: ignore[arg-type]
                         path=path,
                         type="string",
-                        description="grounded from workspace source",
+                        description=(
+                            "LLM hypothesis field (explore mode)"
+                            if is_hypothesis_field
+                            else "grounded from workspace source"
+                        ),
                     )
                 )
                 if p_loc in {"body_json", "body_form"}:
@@ -1074,8 +1091,9 @@ def _validate_raw_llm_plans(
                         _set_nested_placeholder(ep.body_skeleton, path)
                 elif p_loc == "query":
                     ep.query_example.setdefault(path, "sample")
-                if "discovered:workspace_llm" not in ep.tags:
-                    ep.tags.append("discovered:workspace_llm")
+                tag = "discovered:llm_hypothesis" if is_hypothesis_field else "discovered:workspace_llm"
+                if tag not in ep.tags:
+                    ep.tags.append(tag)
             else:
                 warnings.append(f"LLM plan for {eid} referenced unknown field {path!r}; skipped")
                 continue
@@ -1089,6 +1107,9 @@ def _validate_raw_llm_plans(
         except (TypeError, ValueError):
             confidence = 0.65
         confidence = max(0.05, min(confidence, 0.95))
+        plan_source = "llm_hypothesis" if (is_hypothesis_ep or is_hypothesis_field) else "llm"
+        if plan_source == "llm_hypothesis":
+            confidence = min(confidence, 0.62)
         reason = str(raw.get("reason") or "LLM 语义判定为潜在外连载体。")
         trigger_id = raw.get("trigger_endpoint_id")
         plans_obj: list[CarrierPlan] = []
@@ -1105,9 +1126,9 @@ def _validate_raw_llm_plans(
                 CarrierPlan(
                     title=f"{ep.method} {ep.path} → {trig.method} {trig.path} · {path} · two_step",
                     endpoint_id=ep.id,
-                    reason=f"LLM 两步链：{reason}",
+                    reason=f"LLM {'假设' if plan_source == 'llm_hypothesis' else ''}两步链：{reason}",
                     confidence=confidence,
-                    source="llm",
+                    source=plan_source,
                     steps=[configure, trigger],
                     inject=InjectPoint(
                         step_index=0, location=loc, path=path, carrier=carrier,
@@ -1125,9 +1146,9 @@ def _validate_raw_llm_plans(
                 CarrierPlan(
                     title=f"{ep.method} {ep.path} · {path} · {carrier}",
                     endpoint_id=ep.id,
-                    reason=f"LLM 语义判定：{reason}",
+                    reason=f"LLM {'假设推理' if plan_source == 'llm_hypothesis' else '语义判定'}：{reason}",
                     confidence=confidence,
-                    source="llm",
+                    source=plan_source,
                     steps=[step],
                     inject=InjectPoint(
                         step_index=0, location=loc, path=path, carrier=carrier,
@@ -1149,30 +1170,46 @@ def _workspace_llm_plans(
     *,
     max_tool_turns: int = 8,
     max_endpoints: int = 80,
+    llm_mode: str = "conservative",
 ) -> tuple[list[CarrierPlan], list[str]]:
+    explore = (llm_mode or "conservative").strip().lower() == "explore"
+    eff_max_endpoints = max(max_endpoints, 240) if explore else max_endpoints
+    asset_lim = 60 if explore else 25
+    form_lim = 30 if explore else 10
+    llm_max_tok = 6000 if explore else 3000
     warnings: list[str] = []
     by_id = {ep.id: ep for ep in endpoints}
     ranked = sorted(endpoints, key=_rank_endpoint_for_llm)
-    compact = [_llm_endpoint_view(ep) for ep in ranked[:max_endpoints]]
+    compact = [_llm_endpoint_view(ep) for ep in ranked[:eff_max_endpoints]]
 
     initial_state = {
         "business_hint": business_hint or "（未提供）",
         "app_base_path": getattr(workspace, "app_base_path", "") or "/",
-        "workspace_assets": workspace.list_assets(include_vendor=False)[:25],
-        "html_forms_preview": workspace.all_forms()[:10],
+        "workspace_assets": workspace.list_assets(include_vendor=explore)[:asset_lim],
+        "html_forms_preview": workspace.all_forms()[:form_lim],
         "runtime_observations": workspace.runtime_summary(),
         "endpoints": compact,
         "instructions": "若有 needs_spec=true 或未完全展开的 JS/HTML 入口，先用 grep_workspace / read_asset_slice / extract_html_forms 查明真实参数与前缀，再调用 finish_planning 输出结果。",
     }
+    sys_prompt = WORKSPACE_PLANNER_SYSTEM
+    if explore:
+        sys_prompt = (
+            WORKSPACE_PLANNER_SYSTEM
+            + "\n\n【explore 模式】不限制你只能输出源码字面已出现的路径/字段：可以对混淆/编码/拼接 JS 做还原，"
+            "也可以结合业务与产品经验提出同源隐藏接口与未记录字段（例如 callback_url/debug_url/hidden endpoint）。"
+            "仍然严禁提出非同源地址；无字面依据的假设请在 reason 中注明，系统会将其标记为 llm_hypothesis 并排在源码 grounded 计划之后验证。"
+        )
     messages: list[dict[str, str]] = [
-        {"role": "system", "content": WORKSPACE_PLANNER_SYSTEM},
+        {"role": "system", "content": sys_prompt},
         {"role": "user", "content": json.dumps(initial_state, ensure_ascii=False)},
     ]
 
-    budget = max(2, min(int(max_tool_turns or 8), 12))
+    turn_cap = 30 if explore else 12
+    eff_turns = max(max_tool_turns, 20) if explore else (max_tool_turns or 8)
+    budget = max(2, min(int(eff_turns), turn_cap))
     final_data: dict[str, Any] | None = None
     for turn in range(1, budget + 1):
-        action = _call_llm_messages(llm, messages, max_tokens=3000)
+        action = _call_llm_messages(llm, messages, max_tokens=llm_max_tok)
         if not isinstance(action, dict):
             warnings.append(f"Workspace LLM planner stopped on turn {turn}: {llm.last_error or 'invalid JSON'}")
             break
@@ -1206,12 +1243,14 @@ def _workspace_llm_plans(
         endpoints=endpoints,
         workspace=workspace,
         warnings=warnings,
+        allow_ungrounded=explore,
     )
     plans = _validate_raw_llm_plans(
         final_data.get("plans"),
         by_id=by_id,
         warnings=warnings,
         workspace=workspace,
+        allow_ungrounded=explore,
     )
     return plans, warnings
 
@@ -1221,20 +1260,30 @@ def llm_plans(
     llm: LLMClient | None,
     business_hint: str = "",
     max_endpoints: int = 80,
+    llm_mode: str = "conservative",
 ) -> tuple[list[CarrierPlan], list[str]]:
+    explore = (llm_mode or "conservative").strip().lower() == "explore"
     warnings: list[str] = []
     if llm is None or not llm.available:
         return [], warnings
     by_id = {ep.id: ep for ep in endpoints}
     ranked = sorted(endpoints, key=_rank_endpoint_for_llm)
-    compact = [_llm_endpoint_view(ep) for ep in ranked[:max_endpoints]]
+    eff_max_endpoints = max(max_endpoints, 240) if explore else max_endpoints
+    compact = [_llm_endpoint_view(ep) for ep in ranked[:eff_max_endpoints]]
     if not compact:
         return [], warnings
     user = (
         f"业务背景/提示：{business_hint or '（未提供）'}\n\n"
         f"接口清单（共 {len(compact)} 个）：\n{json.dumps(compact, ensure_ascii=False)}"
     )
-    data = llm.chat_json(PLANNER_SYSTEM, user, max_tokens=3000)
+    sys_prompt = PLANNER_SYSTEM
+    if explore:
+        sys_prompt = (
+            PLANNER_SYSTEM
+            + "\n\n【explore 模式】允许结合业务/产品经验推理未被显式列出的同源字段或载体；"
+            "无源码依据的字段将被标记为 llm_hypothesis 并排在 grounded 计划之后验证。请勿受 20 条上限约束，可给出更完整候选。"
+        )
+    data = llm.chat_json(sys_prompt, user, max_tokens=6000 if explore else 3000)
     if data is None:
         warnings.append(f"LLM planner unavailable this round: {llm.last_error or 'no response'}")
         return [], warnings
@@ -1242,7 +1291,12 @@ def llm_plans(
     if not isinstance(raw_plans, list):
         warnings.append("LLM planner returned no plans array")
         return [], warnings
-    return _validate_raw_llm_plans(raw_plans, by_id=by_id, warnings=warnings), warnings
+    return (
+        _validate_raw_llm_plans(
+            raw_plans, by_id=by_id, warnings=warnings, allow_ungrounded=explore
+        ),
+        warnings,
+    )
 
 
 def discover_and_plan_with_workspace(
@@ -1254,8 +1308,10 @@ def discover_and_plan_with_workspace(
     max_candidates: int = 24,
     use_llm: bool = True,
     max_tool_turns: int = 8,
+    llm_mode: str = "conservative",
 ) -> tuple[list[CarrierPlan], list[str], list[ApiEndpoint]]:
     """Run tool-using workspace enrichment + heuristic & semantic carrier planning."""
+    explore = (llm_mode or "conservative").strip().lower() == "explore"
     warnings: list[str] = []
     work_eps = list(endpoints)
     if workspace is not None:
@@ -1272,21 +1328,35 @@ def discover_and_plan_with_workspace(
                 llm,
                 business_hint=business_hint,
                 max_tool_turns=max_tool_turns,
+                llm_mode=llm_mode,
             )
             warnings.extend(llm_warnings)
         else:
-            llm_result, llm_warnings = llm_plans(work_eps, llm, business_hint)
+            llm_result, llm_warnings = llm_plans(
+                work_eps, llm, business_hint, llm_mode=llm_mode
+            )
             warnings.extend(llm_warnings)
 
     # Run deterministic heuristics AFTER workspace enrichment so recovered fields
     # automatically receive complete heuristic + two-step plans as well.
     plans = heuristic_plans(work_eps)
+    hyp_ep_ids = {ep.id for ep in work_eps if "discovered:llm_hypothesis" in ep.tags}
+    for p in plans:
+        if p.endpoint_id in hyp_ep_ids:
+            p.source = "llm_hypothesis"
+            p.confidence = min(p.confidence, 0.62)
     if llm_result:
         plans = _dedupe(plans + llm_result)
     for plan in plans:
         plan.business_hint = business_hint
     plans.sort(key=lambda p: (-p.confidence, p.endpoint_id, p.inject.path, p.inject.carrier))
-    plans = plans[: max(1, max_candidates)]
+    if explore:
+        grounded = [p for p in plans if p.source != "llm_hypothesis"]
+        hyps = [p for p in plans if p.source == "llm_hypothesis"]
+        cap = max(1, max_candidates)
+        plans = grounded[:cap] + hyps[:cap]
+    else:
+        plans = plans[: max(1, max_candidates)]
     for idx, plan in enumerate(plans, start=1):
         plan.id = f"P{idx:03d}"
     if not plans:

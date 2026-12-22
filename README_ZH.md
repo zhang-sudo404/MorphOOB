@@ -12,8 +12,8 @@
 - **发现与工作区**：Playwright CDP 双路拦截（API + 懒加载 JS）、静态 JS/HTML/`<form>`/`$.ajax` 提取、OpenAPI/Swagger 与 HAR 回放，自动过滤语言包噪声。
 - **自适应验证**：支持 `query`、`JSON`、`form`、`header`、raw XML/SOAP seed 与两步 `save → trigger` 链；可选 LLM ReAct 调查，最终级别由确定性规则基于 OOB 证据裁决（`full_read` / `redirect_following` / `blind_http` / `dns_only`）。
 - **假回调过滤**：按 UA、延迟、方法与来源评分，假回调单独留证不计命中。
-- **默认安全**：同源硬锁、不跟随目标 `3xx`、敏感 Header 自动脱敏、支持 `--read-only`、`--action-policy safe|deferred`、`--llm-max-calls`，无隐藏遥测。
-- **报告与集成**：JSON / Markdown / 转义 HTML / SARIF 2.1.0 与 8 工具 MCP Server（`morphoob mcp`）。
+- **默认安全**：同源硬锁、不跟随目标 `3xx`、敏感 Header 自动脱敏、支持 `--read-only`、`--action-policy safe|deferred`、`--llm-max-calls`、`--llm-mode conservative|explore`（默认保守；可选 `--allow-destructive-paths`），无隐藏遥测。
+- **报告与集成**：仿 `subfinder` 风格 ASCII Banner 与 4 档输出（`-s/-q`、`-v`、`-vv/--debug`、`-nc`、`-nb`、`scan --json`）及 `[LLM]`/`[AGT]` 高亮，JSON / Markdown / 转义 HTML / SARIF 2.1.0 与 8 工具 MCP Server（`morphoob mcp`）。
 
 > 定位说明：MorphOOB 专注于 SSRF / 出站回调验证，不是通用 CVE 扫描器或完整 nuclei 引擎（随包 `nuclei_ssrf_index.json.gz` 仅含 403 条元数据索引，默认固定上游 commit）。
 
@@ -92,6 +92,11 @@ make bench   # 本地离线基准测试
 - [docs/CONTROL_API.md](docs/CONTROL_API.md) · [docs/CONTROL_API_EN.md](docs/CONTROL_API_EN.md) — Go 引擎控制 API（中 / 英）
 - [SECURITY.md](SECURITY.md) — 授权边界、数据流与安全护栏
 - [CONTRIBUTING.md](CONTRIBUTING.md) · [ROADMAP.md](ROADMAP.md) · [CHANGELOG.md](CHANGELOG.md)
+
+## 贡献者
+
+- **zhang-sudo404** — 项目作者与维护者
+- **Gemini** — AI 工程协作贡献（CLI 输出层、`explore` 模式、测试与文档）
 
 ## 许可证
 

@@ -323,7 +323,9 @@ def _llm_decision(
     suffix: str,
     probe_url: str,
     round_no: int,
+    llm_mode: str = "conservative",
 ) -> RepairDecision | None:
+    explore = (llm_mode or "conservative").strip().lower() == "explore"
     user = {
         "round": round_no,
         "failed_step_index": step_index,
@@ -339,9 +341,13 @@ def _llm_decision(
         "response_headers": redact_headers(
             {str(k): str(v) for k, v in (response.get("headers") or {}).items()}
         ),
-        "response_body": truncate(response.get("body") or response.get("error") or "", 3000),
+        "response_body": truncate(response.get("body") or response.get("error") or "", 8000 if explore else 3000),
     }
-    data = llm.chat_json(REPAIR_SYSTEM, json.dumps(user, ensure_ascii=False, default=str), max_tokens=1200)
+    data = llm.chat_json(
+        REPAIR_SYSTEM,
+        json.dumps(user, ensure_ascii=False, default=str),
+        max_tokens=2400 if explore else 1200,
+    )
     if not data:
         return None
     decision = RepairDecision(step_index=step_index)
@@ -399,6 +405,7 @@ class RepairAgent:
         suffix: str,
         probe_url: str,
         round_no: int,
+        llm_mode: str = "conservative",
     ) -> RepairDecision | None:
         decision = _heuristic_decision(
             response=response,
@@ -424,5 +431,6 @@ class RepairAgent:
                 suffix=suffix,
                 probe_url=probe_url,
                 round_no=round_no,
+                llm_mode=llm_mode,
             )
         return None
